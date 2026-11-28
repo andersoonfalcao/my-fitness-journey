@@ -21,6 +21,7 @@ import { ExerciseMedia } from "@/components/ExerciseMedia";
 import { photosFor } from "@/lib/exercise-photos";
 import { StravaActivities } from "@/components/StravaActivities";
 import { CardioPanel } from "@/components/Cardio";
+import { RunCoach } from "@/components/RunCoach";
 import { CARDIO_SESSION_KEY, cardioByDate, cardioKey, cardioLabel, type CardioRecord, type CardioSession } from "@/lib/cardio";
 import { stravaKey, type StravaActivity } from "@/lib/strava";
 import { ShareDialog, type ShareRequest } from "@/components/ShareDialog";
@@ -45,9 +46,9 @@ export const Route = createFileRoute("/treinos")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  // ?aba=historico opens the history tab (used by the "Fechar o dia" shortcuts); ?aba=cardio, the cardio tab.
-  validateSearch: (search: Record<string, unknown>): { aba?: "historico" | "cardio" } =>
-    search["aba"] === "historico" ? { aba: "historico" } : search["aba"] === "cardio" ? { aba: "cardio" } : {},
+  // ?aba=historico opens the history tab (used by the "Fechar o dia" shortcuts); ?aba=cardio, the cardio tab; ?aba=corrida, the running coach.
+  validateSearch: (search: Record<string, unknown>): { aba?: "historico" | "cardio" | "corrida" } =>
+    search["aba"] === "historico" || search["aba"] === "cardio" || search["aba"] === "corrida" ? { aba: search["aba"] } : {},
   component: TreinosPage,
 });
 
@@ -572,10 +573,10 @@ function TreinosPage() {
       <h1 className="text-4xl font-extrabold">Treinos</h1>
 
       {/* The gym screen stays short: what was done (history, Strava, weekly sets) lives in its own tab. */}
-      <div className="grid grid-cols-3 gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="Treinos">
-        {([["treino", "Treino", {}], ["cardio", "Cardio", { aba: "cardio" }], ["historico", `Histórico (${history.length})`, { aba: "historico" }]] as const).map(([value, label, search]) => (
+      <div className="grid grid-cols-4 gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="Treinos">
+        {([["treino", "Treino", {}], ["corrida", "Corrida", { aba: "corrida" }], ["cardio", "Cardio", { aba: "cardio" }], ["historico", `Histórico (${history.length})`, { aba: "historico" }]] as const).map(([value, label, search]) => (
           <Link key={value} to="/treinos" search={search} replace role="tab" aria-selected={tab === value}
-            className={`rounded-full py-2 text-center text-sm font-bold ${tab === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+            className={`truncate rounded-full px-1 py-2 text-center text-sm font-bold ${tab === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
             {label}
           </Link>
         ))}
@@ -587,6 +588,8 @@ function TreinosPage() {
           <span className="shrink-0 text-sm font-semibold underline underline-offset-4">Abrir cardio</span>
         </Link>
       )}
+
+      {tab === "corrida" && <RunCoach />}
 
       {tab === "cardio" && (<>
         <CardioPanel />
