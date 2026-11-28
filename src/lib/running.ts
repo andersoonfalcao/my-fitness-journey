@@ -25,6 +25,8 @@ export type RunPlanConfig = {
   raceDate: string | null;
   /** Monday of the plan's first week. */
   start: string;
+  /** Day the person chose to start (in the first week); workouts before it move to the free days left that week. */
+  firstDay?: string;
   /** Daniels VDOT the paces come from (updated when the person accepts a new estimate). */
   vdot: number;
   /** Average km a week before the plan started. */
@@ -146,7 +148,8 @@ export type RunWorkout = {
   steps: RunStep[];
   why: string;
 };
-export type RunWeek = { index: number; start: string; phase: string; km: number; workouts: RunWorkout[]; lighter: boolean };
+/** `firstDay`: only in a first week started mid-week; runs before it don't count for the plan. */
+export type RunWeek = { index: number; start: string; firstDay?: string; phase: string; km: number; workouts: RunWorkout[]; lighter: boolean };
 
 /** Weekdays (0 = Monday) per number of running days; the long run is always on Sunday. */
 export const RUN_DAYS: Record<number, number[]> = { 3: [1, 3, 6], 4: [1, 2, 4, 6], 5: [0, 1, 3, 4, 6] };
@@ -256,8 +259,35 @@ export function planLength(config: Pick<RunPlanConfig, "goal" | "raceDate" | "st
   return goal.weeks + baseWeeksFor(goal, config.startKm);
 }
 
-/** The whole plan, week by week. */
+/** The whole plan, week by week, starting on the chosen day. */
 export function buildPlan(config: RunPlanConfig): RunWeek[] {
+  const weeks = buildWeeks(config);
+  const first = weeks[0];
+  if (!first || !config.firstDay || config.firstDay <= first.start) return weeks;
+  return [startOn(first, config.firstDay), ...weeks.slice(1)];
+}
+
+/**
+ * First week when the plan starts mid-week: workouts dated before the first day move to the free days that remain,
+ * never on the day before or after another run (a rest day between runs, as Couch to 5K asks); what doesn't fit is left out.
+ */
+function startOn(week: RunWeek, firstDay: string): RunWeek {
+  const keep = week.workouts.filter((w) => w.date >= firstDay);
+  const moved = week.workouts.filter((w) => w.date < firstDay);
+  const end = addDays(week.start, 6);
+  const free: string[] = [];
+  for (let d = firstDay; d <= end; d = addDays(d, 1)) if (!keep.some((w) => w.date === d)) free.push(d);
+  const out = [...keep];
+  for (const w of moved) {
+    const busy = out.map((x) => x.date);
+    const spaced = free.find((d) => !busy.includes(d) && !busy.includes(addDays(d, -1)) && !busy.includes(addDays(d, 1)));
+    if (spaced) out.push({ ...w, date: spaced });
+  }
+  out.sort((a, b) => a.date.localeCompare(b.date));
+  return { ...week, firstDay, workouts: out, km: round1(out.reduce((s, x) => s + x.km, 0)) };
+}
+
+function buildWeeks(config: RunPlanConfig): RunWeek[] {
   const goal = goalById(config.goal);
   const p = pacesFor(config.vdot);
   const total = planLength(config);
@@ -390,7 +420,7 @@ export type RunMatch = { workout: RunWorkout; activity: StravaActivity | null; s
  */
 export function matchWeek(week: RunWeek, activities: StravaActivity[], todayIso: string, p: Paces): RunMatch[] {
   const end = addDays(week.start, 7);
-  const runs = activities.filter((a) => isRun(a) && a.date >= week.start && a.date < end && a.distanceM >= 800).sort((a, b) => a.start.localeCompare(b.start));
+  const runs = activities.filter((a) => isRun(a) && a.date >= (week.firstDay ?? week.start) && a.date < end && a.distanceM >= 800).sort((a, b) => a.start.localeCompare(b.start));
   const taken = new Set<number>();
   const byWorkout = new Map<RunWorkout, StravaActivity>();
   for (const w of week.workouts) {
