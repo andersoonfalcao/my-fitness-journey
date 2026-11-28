@@ -12,6 +12,7 @@ import {
   planLength, recentWeeklyKm, RUN_GOALS, RUN_PLAN_KEY, segmentsOf, vdotOf, weekOf, ZONE_LABEL,
   type Paces, type RunGoalId, type RunMatch, type RunPlanConfig, type RunSegment, type RunWeek, type RunWorkout, type Zone,
 } from "@/lib/running";
+import { StravaActivityDialog } from "@/components/StravaActivityDialog";
 import { stravaKey, syncStrava, type StravaActivity } from "@/lib/strava";
 import { today, useLocal } from "@/lib/store";
 import { speak, unlockVoice } from "@/lib/voice";
@@ -411,16 +412,18 @@ function ProgressView({ plan, runs, paces, config }: { plan: RunWeek[]; runs: St
   const t = today();
   const thisWeek = mondayOf(t);
   // Six weeks of runs before this one, this week, then up to three weeks of the plan.
-  const bars: { label: string; km: number; planned: boolean }[] = [];
+  const [selected, setSelected] = useState<string | null>(null);
+  const [open, setOpen] = useState<StravaActivity | null>(null);
+  const bars: { start: string; label: string; km: number; planned: boolean }[] = [];
   for (let i = -6; i <= 3; i++) {
     const start = addDays(thisWeek, i * 7);
     const label = `${dayNum(start)}/${Number(start.slice(5, 7))}`;
     if (i <= 0) {
       const km = runs.filter((a) => a.date >= start && a.date < addDays(start, 7)).reduce((s, a) => s + a.distanceM, 0) / 1000;
-      bars.push({ label, km: Math.round(km * 10) / 10, planned: false });
+      bars.push({ start, label, km: Math.round(km * 10) / 10, planned: false });
     } else {
       const w = plan.find((x) => x.start === start);
-      if (w) bars.push({ label, km: w.km, planned: true });
+      if (w) bars.push({ start, label, km: w.km, planned: true });
     }
   }
   const max = Math.max(5, ...bars.map((b) => b.km));
@@ -434,20 +437,26 @@ function ProgressView({ plan, runs, paces, config }: { plan: RunWeek[]; runs: St
     <div className="space-y-4">
       <Card padding="sm">
         <Eyebrow tone="muted">Km por semana</Eyebrow>
-        <div className="mt-3 flex h-40 items-end gap-1.5" role="img" aria-label={`Km por semana: ${bars.map((b) => `${b.label} ${b.km}${b.planned ? " no plano" : ""}`).join(", ")}`}>
+        <div className="mt-3 flex h-44 items-end gap-1">
           {bars.map((b) => (
-            <div key={b.label} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+            <button key={b.start} type="button" aria-pressed={selected === b.start} onClick={() => setSelected(selected === b.start ? null : b.start)}
+              aria-label={`Semana de ${b.label}: ${b.km.toLocaleString("pt-BR")} km${b.planned ? " no plano" : ""}`}
+              className={`flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 rounded-lg px-0.5 pb-0.5 transition-colors ${selected === b.start ? "bg-brand-soft" : "hover:bg-muted"}`}>
               <span className="text-[10px] font-semibold tabular-nums">{b.km ? b.km.toLocaleString("pt-BR") : ""}</span>
-              <div className="w-full rounded-md" style={{ height: `${(b.km / top) * 110}px`, minHeight: 2, background: b.planned ? "var(--line-strong)" : "var(--accent-base)" }} />
-              <span className="text-[10px] text-muted-foreground">{b.label}</span>
-            </div>
+              <span className={`block w-full rounded-md ${selected && selected !== b.start ? "opacity-50" : ""}`} style={{ height: `${(b.km / top) * 110}px`, minHeight: 2, background: b.planned ? "var(--line-strong)" : "var(--accent-base)" }} />
+              <span className={`text-[10px] ${selected === b.start ? "font-semibold text-accent" : "text-muted-foreground"}`}>{b.label}</span>
+            </button>
           ))}
         </div>
         <div className="mt-2 flex gap-4 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[var(--accent-base)]" />Feito (Strava)</span>
           <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[var(--line-strong)]" />No plano</span>
         </div>
+        {!selected && <p className="mt-2 text-xs text-muted-foreground">Toque numa semana para ver as corridas.</p>}
       </Card>
+
+      {selected && <WeekDetail start={selected} plan={plan} runs={runs} paces={paces} onOpen={setOpen} onClose={() => setSelected(null)} />}
+      <StravaActivityDialog activity={open} onClose={() => setOpen(null)} />
 
       {done.length > 0 && (
         <Card padding="sm" className="grid grid-cols-2 gap-3">
@@ -468,6 +477,64 @@ function ProgressView({ plan, runs, paces, config }: { plan: RunWeek[]; runs: St
         <p className="mt-2 text-xs text-muted-foreground">Tabela VDOT do Jack Daniels. Quando uma corrida sua indicar um VDOT maior, o Forma oferece atualizar os ritmos.</p>
       </Card>
     </div>
+  );
+}
+
+/** One week of the chart: its Strava runs (each opens the activity's details) and, when the plan covers it, its workouts. */
+function WeekDetail({ start, plan, runs, paces, onOpen, onClose }: { start: string; plan: RunWeek[]; runs: StravaActivity[]; paces: Paces; onOpen: (a: StravaActivity) => void; onClose: () => void }) {
+  const t = today();
+  const end = addDays(start, 7);
+  const week = plan.find((w) => w.start === start) ?? null;
+  const matches = week ? matchWeek(week, runs, t, paces) : [];
+  const list = runs.filter((a) => a.date >= start && a.date < end).sort((a, b) => a.start.localeCompare(b.start));
+  const km = list.reduce((s, a) => s + a.distanceM, 0) / 1000;
+  const secs = list.reduce((s, a) => s + a.movingS, 0);
+  const range = `${dayNum(start)}/${Number(start.slice(5, 7))} a ${dayNum(addDays(start, 6))}/${Number(addDays(start, 6).slice(5, 7))}`;
+  return (
+    <Card padding="sm">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <Eyebrow>Semana de {range}</Eyebrow>
+          <p className="type-h3">{list.length ? `${list.length} ${list.length === 1 ? "corrida" : "corridas"} · ${fmtKm(Math.round(km * 10) / 10)}` : week && start > t ? "Semana do plano" : "Sem corridas"}</p>
+          {list.length > 0 && <p className="text-sm text-muted-foreground">{clock(secs)} correndo · média {formatPace(secs / km)} /km</p>}
+          {week && <p className="text-sm text-muted-foreground">Plano: {week.phase}{week.km ? ` · ${fmtKm(week.km)}` : ""}</p>}
+        </div>
+        <Button variant="ghost" size="icon" aria-label="Fechar semana" onClick={onClose}><X /></Button>
+      </div>
+      {list.length > 0 && (
+        <ul className="mt-3 divide-y divide-border">
+          {list.map((a) => {
+            const m = matches.find((x) => x.activity?.id === a.id);
+            return (
+              <li key={a.id}>
+                <button type="button" onClick={() => onOpen(a)} className="pressable grid w-full grid-cols-[40px_1fr_auto] items-center gap-3 py-2.5 text-left">
+                  <DayLabel date={a.date} />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold">{m ? m.workout.title : a.name}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      {fmtKm(Math.round(a.distanceM / 100) / 10)} · {formatPace(a.movingS / (a.distanceM / 1000))} /km · {clock(a.movingS)}{a.avgHr ? ` · ${Math.round(a.avgHr)} bpm` : ""}
+                    </span>
+                  </span>
+                  {m ? <StatusBadge status={m.status} /> : <ChevronDown className="-rotate-90 h-4 w-4 text-muted-foreground" aria-hidden />}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {week && matches.some((m) => !m.activity) && (
+        <ul className="mt-2 divide-y divide-border border-t border-border">
+          {matches.filter((m) => !m.activity).map((m) => (
+            <li key={m.workout.date} className="grid grid-cols-[40px_1fr_auto] items-center gap-3 py-2.5">
+              <DayLabel date={m.workout.date} />
+              <span className="min-w-0 text-sm"><b className="block font-semibold">{m.workout.title}</b><span className="text-xs text-muted-foreground">{m.workout.km ? fmtKm(m.workout.km) : `${m.workout.minutes} min`}</span></span>
+              <StatusBadge status={m.status} />
+            </li>
+          ))}
+        </ul>
+      )}
+      {list.length > 0 && <p className="mt-2 text-xs text-muted-foreground">Toque numa corrida para ver mapa, parciais por km e frequência cardíaca.</p>}
+    </Card>
   );
 }
 
