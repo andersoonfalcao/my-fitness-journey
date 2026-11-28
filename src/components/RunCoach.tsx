@@ -75,7 +75,7 @@ export function RunCoach() {
           <Eyebrow>{goal.method}</Eyebrow>
           <h2 className="type-h2">{goal.title}</h2>
           <p className="text-sm text-muted-foreground">
-            {week ? `Semana ${week.index + 1} de ${plan.length} · ${week.phase}` : finished ? "Plano concluído" : `Começa ${longDate(config.start)}`}
+            {week ? `Semana ${week.index + 1} de ${plan.length} · ${week.phase}` : finished ? "Plano concluído" : `Começa ${longDate(config.firstDay ?? config.start)}`}
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={() => setPicking(true)}><Target /> Objetivo</Button>
@@ -130,10 +130,13 @@ function GoalPicker({ runs, current, onSave, onCancel }: { runs: StravaActivity[
     return v > 15 && v < 85 ? v : null;
   })();
   const vdot = (useManual ? manualVdot : estimate?.vdot) ?? current?.vdot ?? 30;
-  // Plans start on the next Monday, or this week's when it is Monday or Tuesday.
-  const dow = (new Date(`${t}T12:00:00`).getDay() + 6) % 7;
-  const start = dow <= 1 ? mondayOf(t) : addDays(mondayOf(t), 7);
+  // The person picks the first day (default: today on a Monday, else the next Monday); weeks still run Monday to Sunday.
+  const nextMonday = mondayOf(t) === t ? t : addDays(mondayOf(t), 7);
+  const [firstDay, setFirstDay] = useState(() => (current?.firstDay ?? current?.start ?? "") >= t ? (current?.firstDay ?? current!.start) : nextMonday);
+  const start = mondayOf(firstDay);
   const g = goalById(goal);
+  const firstWeek = buildPlan({ goal, days: goal === "c25k" ? 3 : days, raceDate: null, start, firstDay, vdot: 33, startKm: weekly, createdAt: 0 })[0];
+  const fullWeek = goal === "c25k" ? 3 : days;
   const draft = { goal, raceDate: raceDate || null, start, startKm: weekly };
   const weeks = planLength(draft);
   const base = baseWeeksFor(g, weekly);
@@ -175,6 +178,17 @@ function GoalPicker({ runs, current, onSave, onCancel }: { runs: StravaActivity[
           </div>
         </div>
         {goal === "c25k" && days > 3 && <p className="text-sm text-muted-foreground">O Couch to 5K usa 3 sessões por semana. Os outros dias ficam para descanso.</p>}
+        <label className="flex flex-wrap items-center justify-between gap-3">
+          <span className="font-semibold">Começar em</span>
+          <input id="run-first-day" type="date" min={t} value={firstDay} onChange={(e) => e.target.value && setFirstDay(e.target.value < t ? t : e.target.value)}
+            className="rounded-xl border border-input bg-muted px-3 py-2 text-sm" />
+        </label>
+        <p className="-mt-2 text-sm text-muted-foreground">
+          {longDate(firstDay).replace(/^./, (c) => c.toUpperCase()).replace(/\.?$/, ".")}{" "}
+          {firstWeek && firstWeek.workouts.length < fullWeek
+            ? `Começando no meio da semana, a primeira fica com ${firstWeek.workouts.length} ${firstWeek.workouts.length === 1 ? "treino" : "treinos"} (sempre com um dia de descanso entre eles). Depois são ${fullWeek} por semana.`
+            : `A primeira semana já tem os ${fullWeek} treinos.`}
+        </p>
         <label className="flex flex-wrap items-center justify-between gap-3">
           <span className="font-semibold">Data da prova <span className="text-sm font-normal text-muted-foreground">(opcional)</span></span>
           <input id="run-race-date" type="date" min={addDays(start, 27)} value={raceDate} onChange={(e) => setRaceDate(e.target.value)}
@@ -229,7 +243,7 @@ function GoalPicker({ runs, current, onSave, onCancel }: { runs: StravaActivity[
       <div className="flex gap-2">
         {onCancel && <Button variant="outline" className="flex-1" onClick={onCancel}>Cancelar</Button>}
         <Button className="flex-1" disabled={goal !== "c25k" && useManual && !manualVdot && !current}
-          onClick={() => onSave({ goal, days: goal === "c25k" ? 3 : days, raceDate: raceDate || null, start, vdot: Math.round(vdot * 10) / 10, startKm: weekly, createdAt: Date.now() })}>
+          onClick={() => onSave({ goal, days: goal === "c25k" ? 3 : days, raceDate: raceDate || null, start, firstDay, vdot: Math.round(vdot * 10) / 10, startKm: weekly, createdAt: Date.now() })}>
           {current ? "Trocar plano" : "Criar meu plano"}
         </Button>
       </div>
