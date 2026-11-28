@@ -1,0 +1,670 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, Pause, Play, SkipForward, Target, TrendingUp, X } from "lucide-react";
+import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Callout, Card, Eyebrow } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ProgressBar } from "@/components/ui/meter";
+import { useAuth } from "@/lib/auth";
+import {
+  addDays, baseWeeksFor, buildPlan, estimateVdot, fmtKm, formatPace, goalById, gpsDistance, isRun, matchWeek, mondayOf, nextWorkout, pacesFor,
+  planLength, recentWeeklyKm, RUN_GOALS, RUN_PLAN_KEY, segmentsOf, vdotOf, weekOf, ZONE_LABEL,
+  type Paces, type RunGoalId, type RunMatch, type RunPlanConfig, type RunSegment, type RunWeek, type RunWorkout, type Zone,
+} from "@/lib/running";
+import { stravaKey, syncStrava, type StravaActivity } from "@/lib/strava";
+import { today, useLocal } from "@/lib/store";
+import { speak, unlockVoice } from "@/lib/voice";
+import { useWakeLock } from "@/lib/workout-device";
+
+const monthBefore = (date: string, n: number) => {
+  const d = new Date(`${date.slice(0, 7)}-01T12:00:00`);
+  d.setMonth(d.getMonth() - n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+};
+
+const WEEKDAY = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+const dayName = (date: string) => WEEKDAY[new Date(`${date}T12:00:00`).getDay()]!;
+const dayNum = (date: string) => Number(date.slice(8));
+const longDate = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "short" });
+
+/** Zone colours from the design tokens: easy is emerald, threshold amber, fast work red, walking neutral. */
+const ZONE_COLOR: Record<Zone, string> = { walk: "var(--line-strong)", E: "var(--accent-base)", M: "var(--info)", HM: "var(--info)", T: "var(--warning)", I: "var(--danger)", R: "var(--danger)" };
+const ZONE_BADGE: Record<Zone, "secondary" | "default" | "info" | "warning" | "destructive"> = { walk: "secondary", E: "default", M: "info", HM: "info", T: "warning", I: "destructive", R: "destructive" };
+
+/** Strava runs of the last three months, synced like the rest of the app (at most every 15 minutes). */
+function useRuns() {
+  const uid = useAuth().user?.uid;
+  const t = today();
+  const [m0] = useLocal<StravaActivity[]>(stravaKey(t), []);
+  const [m1] = useLocal<StravaActivity[]>(stravaKey(monthBefore(t, 1)), []);
+  const [m2] = useLocal<StravaActivity[]>(stravaKey(monthBefore(t, 2)), []);
+  useEffect(() => {
+    if (uid) void syncStrava(uid).catch(() => undefined);
+  }, [uid]);
+  return useMemo(() => [...m2, ...m1, ...m0].filter(isRun), [m0, m1, m2]);
+}
+
+export function RunCoach() {
+  const [config, setConfig, ready] = useLocal<RunPlanConfig | null>(RUN_PLAN_KEY, null);
+  const runs = useRuns();
+  const [view, setView] = useState<"hoje" | "semana" | "plano" | "progresso">("hoje");
+  const [picking, setPicking] = useState(false);
+  const [guided, setGuided] = useState<RunWorkout | null>(null);
+  const t = today();
+
+  const plan = useMemo(() => (config ? buildPlan(config) : []), [config]);
+  const paces = useMemo(() => pacesFor(config?.vdot ?? 33), [config?.vdot]);
+
+  if (!ready) return null;
+  if (!config || picking) {
+    return <GoalPicker runs={runs} current={config} onCancel={config ? () => setPicking(false) : null}
+      onSave={(c) => { setConfig(c); setPicking(false); setView("hoje"); toast.success("Plano de corrida criado"); }} />;
+  }
+
+  const goal = goalById(config.goal);
+  const week = weekOf(plan, t);
+  const finished = plan.length > 0 && t > plan.at(-1)!.workouts.at(-1)!.date;
+  const estimate = estimateVdot(runs, t);
+
+  return (
+    <div className="space-y-5">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <Eyebrow>{goal.method}</Eyebrow>
+          <h2 className="type-h2">{goal.title}</h2>
+          <p className="text-sm text-muted-foreground">
+            {week ? `Semana ${week.index + 1} de ${plan.length} · ${week.phase}` : finished ? "Plano concluído" : `Começa ${longDate(config.start)}`}
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={() => setPicking(true)}><Target /> Objetivo</Button>
+      </div>
+
+      <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="tablist" aria-label="Corrida">
+        {([["hoje", "Hoje"], ["semana", "Semana"], ["plano", "Plano"], ["progresso", "Progresso"]] as const).map(([v, label]) => (
+          <button key={v} type="button" role="tab" aria-selected={view === v} onClick={() => setView(v)}
+            className={`pressable shrink-0 rounded-full border px-4 py-2 text-sm font-semibold ${view === v ? "border-brand-line bg-brand-soft text-accent" : "border-border bg-card text-muted-foreground"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {estimate && estimate.vdot >= config.vdot + 1 && (
+        <Callout tone="brand" icon={TrendingUp}>
+          <div className="space-y-2 text-sm">
+            <p><b>Você ficou mais rápido.</b> A corrida de {fmtKm(estimate.activity.distanceM / 1000)} em {formatPace(estimate.activity.movingS / (estimate.activity.distanceM / 1000))} /km indica VDOT {Math.round(estimate.vdot)} (hoje o plano usa {Math.round(config.vdot)}).</p>
+            <Button size="sm" onClick={() => { setConfig({ ...config, vdot: Math.round(estimate.vdot * 10) / 10 }); toast.success("Ritmos atualizados"); }}>Atualizar meus ritmos</Button>
+          </div>
+        </Callout>
+      )}
+
+      {view === "hoje" && <TodayView plan={plan} runs={runs} paces={paces} onStart={setGuided} finished={finished} onNew={() => setPicking(true)} />}
+      {view === "semana" && <WeekView week={week ?? plan[0] ?? null} runs={runs} paces={paces} onStart={setGuided} />}
+      {view === "plano" && <PlanView plan={plan} runs={runs} paces={paces} config={config} />}
+      {view === "progresso" && <ProgressView plan={plan} runs={runs} paces={paces} config={config} />}
+
+      {guided && <GuidedRun workout={guided} paces={paces} onClose={() => setGuided(null)} />}
+    </div>
+  );
+}
+
+// ── Goal picker ─────────────────────────────────────────────────────────────
+function GoalPicker({ runs, current, onSave, onCancel }: { runs: StravaActivity[]; current: RunPlanConfig | null; onSave: (c: RunPlanConfig) => void; onCancel: (() => void) | null }) {
+  const t = today();
+  const estimate = estimateVdot(runs, t);
+  const weekly = recentWeeklyKm(runs, t);
+  const recommended: RunGoalId = weekly < 5 && !estimate ? "c25k" : weekly < 20 ? "10k" : weekly < 35 ? "21k" : "42k";
+  const [goal, setGoal] = useState<RunGoalId>(current?.goal ?? recommended);
+  const [days, setDays] = useState(current?.days ?? 3);
+  const [raceDate, setRaceDate] = useState(current?.raceDate ?? "");
+  const [manual, setManual] = useState<{ km: string; time: string }>({ km: "5", time: "" });
+  const [useManual, setUseManual] = useState(!estimate);
+
+  const manualVdot = (() => {
+    const km = Number(manual.km.replace(",", "."));
+    const parts = manual.time.split(":").map(Number);
+    if (!km || parts.some((n) => Number.isNaN(n)) || parts.length < 2) return null;
+    const s = parts.length === 3 ? parts[0]! * 3600 + parts[1]! * 60 + parts[2]! : parts[0]! * 60 + parts[1]!;
+    const v = vdotOf(km * 1000, s);
+    return v > 15 && v < 85 ? v : null;
+  })();
+  const vdot = (useManual ? manualVdot : estimate?.vdot) ?? current?.vdot ?? 30;
+  // Plans start on the next Monday, or this week's when it is Monday or Tuesday.
+  const dow = (new Date(`${t}T12:00:00`).getDay() + 6) % 7;
+  const start = dow <= 1 ? mondayOf(t) : addDays(mondayOf(t), 7);
+  const g = goalById(goal);
+  const draft = { goal, raceDate: raceDate || null, start, startKm: weekly };
+  const weeks = planLength(draft);
+  const base = baseWeeksFor(g, weekly);
+  const short = !!raceDate && weeks < g.weeks;
+  const p = pacesFor(vdot);
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <Eyebrow>Plano de corrida</Eyebrow>
+        <h2 className="type-h2">Qual é o seu objetivo?</h2>
+        <p className="text-sm text-muted-foreground">Cada objetivo segue um método publicado e usado por treinadores. Você pode trocar quando quiser.</p>
+      </div>
+
+      <div className="space-y-2" role="radiogroup" aria-label="Objetivo">
+        {RUN_GOALS.map((o) => {
+          const needsBase = baseWeeksFor(o, weekly) > 0;
+          return (
+            <button key={o.id} type="button" role="radio" aria-checked={goal === o.id} onClick={() => setGoal(o.id)}
+              className={`pressable w-full rounded-3xl border p-4 text-left ${goal === o.id ? "border-brand bg-brand-soft ring-1 ring-brand" : "border-border bg-card"}`}>
+              <span className="flex items-center justify-between gap-2">
+                <span className="font-semibold">{o.title}</span>
+                {o.id === recommended ? <Badge>Recomendado</Badge> : needsBase ? <Badge variant="warning">Pede base</Badge> : null}
+              </span>
+              <span className="mt-0.5 block text-sm text-muted-foreground"><b className="font-semibold text-foreground">{o.method}.</b> {o.summary}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <Card padding="sm" className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <span className="font-semibold">Dias de corrida por semana</span>
+          <div className="flex gap-1.5">
+            {[3, 4, 5].map((n) => (
+              <button key={n} type="button" aria-pressed={days === n} onClick={() => setDays(n)}
+                className={`pressable h-10 w-11 rounded-xl border font-display text-base font-semibold ${days === n ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card"}`}>{n}</button>
+            ))}
+          </div>
+        </div>
+        {goal === "c25k" && days > 3 && <p className="text-sm text-muted-foreground">O Couch to 5K usa 3 sessões por semana. Os outros dias ficam para descanso.</p>}
+        <label className="flex flex-wrap items-center justify-between gap-3">
+          <span className="font-semibold">Data da prova <span className="text-sm font-normal text-muted-foreground">(opcional)</span></span>
+          <input id="run-race-date" type="date" min={addDays(start, 27)} value={raceDate} onChange={(e) => setRaceDate(e.target.value)}
+            className="rounded-xl border border-input bg-muted px-3 py-2 text-sm" />
+        </label>
+      </Card>
+
+      {goal !== "c25k" && (
+        <Card padding="sm" className="space-y-3">
+          <p className="font-semibold">Seu ritmo hoje</p>
+          {estimate && !useManual ? (
+            <p className="text-sm text-muted-foreground">
+              Pela sua corrida de {longDate(estimate.activity.date)} no Strava ({fmtKm(estimate.activity.distanceM / 1000)} a {formatPace(estimate.activity.movingS / (estimate.activity.distanceM / 1000))} /km), seu VDOT é <b className="text-foreground">{Math.round(estimate.vdot)}</b> e o ritmo leve fica entre {formatPace(p.E)} e {formatPace(p.easySlow)} /km.{" "}
+              <button type="button" className="font-semibold text-accent underline underline-offset-4" onClick={() => setUseManual(true)}>Usar outro tempo</button>
+            </p>
+          ) : (
+            <div className="space-y-2">
+              <p className="text-sm text-muted-foreground">Informe uma prova ou um treino forte recente. Os ritmos vêm da tabela VDOT do Jack Daniels.</p>
+              <div className="flex flex-wrap items-center gap-2 text-sm">
+                <input id="run-test-km" inputMode="decimal" value={manual.km} onChange={(e) => setManual({ ...manual, km: e.target.value })} aria-label="Distância em km" className="w-16 rounded-xl border border-input bg-muted px-3 py-2" />
+                <span>km em</span>
+                <input id="run-test-time" inputMode="numeric" placeholder="28:14" value={manual.time} onChange={(e) => setManual({ ...manual, time: e.target.value })} aria-label="Tempo (mm:ss ou h:mm:ss)" className="w-24 rounded-xl border border-input bg-muted px-3 py-2" />
+                {manualVdot && <span className="text-muted-foreground">VDOT {Math.round(manualVdot)}</span>}
+              </div>
+              {estimate && <button type="button" className="text-sm font-semibold text-accent underline underline-offset-4" onClick={() => setUseManual(false)}>Usar minha corrida do Strava</button>}
+            </div>
+          )}
+        </Card>
+      )}
+
+      <Card variant="highlight" padding="sm">
+        <Eyebrow>Seu plano</Eyebrow>
+        <p className="type-h3">{g.title}</p>
+        <div className="mt-3 grid grid-cols-3 gap-2">
+          <Stat value={`${weeks} sem`} label="duração" />
+          <Stat value={`${goal === "c25k" ? 3 : days}×`} label="por semana" />
+          <Stat value={goal === "c25k" ? "30 min" : `${g.peakKm[days - 3]} km`} label={goal === "c25k" ? "no final" : "pico semanal"} />
+        </div>
+        {base > 0 && !raceDate && (
+          <Callout tone="warning" className="mt-3 p-3 text-sm">
+            <span><b>Começa com {base} semanas de base.</b> Hoje você corre cerca de {fmtKm(weekly)} por semana e o {g.method} começa com {g.baseKm} km. O volume sobe até 10% por semana até chegar lá.</span>
+          </Callout>
+        )}
+        {short && (
+          <Callout tone="warning" className="mt-3 p-3 text-sm">
+            <span><b>Prazo curto.</b> O método pede {g.weeks} semanas e até a prova são {weeks}. O plano começa já numa fase mais avançada.</span>
+          </Callout>
+        )}
+        <p className="mt-3 text-xs text-muted-foreground">Método: {g.source}.</p>
+      </Card>
+
+      <div className="flex gap-2">
+        {onCancel && <Button variant="outline" className="flex-1" onClick={onCancel}>Cancelar</Button>}
+        <Button className="flex-1" disabled={goal !== "c25k" && useManual && !manualVdot && !current}
+          onClick={() => onSave({ goal, days: goal === "c25k" ? 3 : days, raceDate: raceDate || null, start, vdot: Math.round(vdot * 10) / 10, startKm: weekly, createdAt: Date.now() })}>
+          {current ? "Trocar plano" : "Criar meu plano"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function Stat({ value, label }: { value: string; label: string }) {
+  return <div><p className="type-number text-xl">{value}</p><p className="type-caption">{label}</p></div>;
+}
+
+// ── Today ───────────────────────────────────────────────────────────────────
+function TodayView({ plan, runs, paces, onStart, finished, onNew }: { plan: RunWeek[]; runs: StravaActivity[]; paces: Paces; onStart: (w: RunWorkout) => void; finished: boolean; onNew: () => void }) {
+  const t = today();
+  if (finished) {
+    return <EmptyState icon={Check} title="Plano concluído" action={<Button onClick={onNew}>Escolher o próximo objetivo</Button>}>Seu último treino foi o teste. Escolha um novo objetivo e os ritmos partem do seu tempo atual.</EmptyState>;
+  }
+  const week = weekOf(plan, t);
+  const matches = week ? matchWeek(week, runs, t, paces) : [];
+  const todays = matches.find((m) => m.workout.date === t);
+  const next = nextWorkout(plan, t);
+  const lastDone = [...matches].reverse().find((m) => m.activity && m.workout.date <= t);
+  const shown = todays && todays.status !== "done" && todays.status !== "partial" ? todays.workout : todays ? null : next;
+
+  return (
+    <div className="space-y-4">
+      {todays?.activity && <DoneCard match={todays} />}
+      {shown ? <WorkoutCard workout={shown} paces={paces} isToday={shown.date === t} onStart={() => onStart(shown)} />
+        : <Card padding="sm"><p className="font-semibold">Treino de hoje feito.</p><p className="text-sm text-muted-foreground">{next && next.date !== t ? `Próximo: ${longDate(next.date)}, ${next.title.toLowerCase()}.` : "Descanse e beba água."}</p></Card>}
+      {!todays?.activity && lastDone && <DoneCard match={lastDone} />}
+      {shown && shown.date !== t && <p className="text-sm text-muted-foreground">Hoje não tem corrida no plano. Se correr mesmo assim, o Forma encaixa a corrida no treino mais próximo da semana.</p>}
+    </div>
+  );
+}
+
+function WorkoutCard({ workout, paces, isToday, onStart }: { workout: RunWorkout; paces: Paces; isToday: boolean; onStart: () => void }) {
+  const range = workout.zone === "E" ? `${formatPace(paces.E)}–${formatPace(paces.easySlow)}` : workout.zone === "walk" ? "—" : formatPace(paces[workout.zone]);
+  return (
+    <Card variant="highlight" padding="sm">
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Badge variant={ZONE_BADGE[workout.zone]}>Zona {ZONE_LABEL[workout.zone].toLowerCase()}</Badge>
+        <Badge variant="outline">{isToday ? "Hoje" : longDate(workout.date)}</Badge>
+      </div>
+      <h3 className="type-h3 mt-2">{workout.title}</h3>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <Stat value={workout.km ? fmtKm(workout.km) : `${workout.minutes} min`} label={workout.km ? "distância" : "duração"} />
+        <Stat value={`~${workout.minutes} min`} label="tempo total" />
+        <Stat value={range} label="ritmo /km" />
+      </div>
+      <ol className="mt-3 divide-y divide-border">
+        {workout.steps.map((s, i) => (
+          <li key={i} className="grid grid-cols-[6px_1fr_auto] items-center gap-3 py-2.5">
+            <span className="h-8 w-1.5 rounded-full" style={{ background: ZONE_COLOR[s.zone] }} aria-hidden />
+            <span className="min-w-0"><span className="block text-sm font-semibold">{s.label}</span>{s.detail && <span className="block text-xs text-muted-foreground">{s.detail}</span>}</span>
+            <span className="text-right text-sm font-medium tabular-nums">{s.km ? fmtKm(s.km) : s.min ? `${Math.round(s.min)} min` : ""}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-2 rounded-2xl bg-muted px-3 py-2.5 text-sm text-muted-foreground"><b className="text-foreground">Por quê:</b> {workout.why}</p>
+      {isToday && <Button className="mt-3 w-full" size="lg" onClick={onStart}><Play /> Correr agora</Button>}
+    </Card>
+  );
+}
+
+function DoneCard({ match }: { match: RunMatch }) {
+  const a = match.activity!;
+  return (
+    <Card padding="sm">
+      <Eyebrow tone="muted">{match.workout.date === today() ? "Hoje" : longDate(match.workout.date)}</Eyebrow>
+      <div className="mt-1 flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-semibold">{match.workout.title}</p>
+          <p className="text-sm text-muted-foreground">{fmtKm(a.distanceM / 1000)} · {formatPace(a.movingS / (a.distanceM / 1000))} /km{match.paceNote ? ` · ${match.paceNote.split(", ")[1]}` : ""}</p>
+        </div>
+        <StatusBadge status={match.status} />
+      </div>
+      <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><span className="h-3 w-3 rounded-sm bg-strava" aria-hidden />Marcado pela corrida do Strava{a.date !== match.workout.date ? ` de ${longDate(a.date)}` : ""}</p>
+    </Card>
+  );
+}
+
+function StatusBadge({ status }: { status: RunMatch["status"] }) {
+  if (status === "done") return <Badge variant="success"><Check /> Feito</Badge>;
+  if (status === "partial") return <Badge variant="warning">Parcial</Badge>;
+  if (status === "missed") return <Badge variant="secondary">Não feito</Badge>;
+  if (status === "today") return <Badge variant="solid">Hoje</Badge>;
+  return <Badge variant="outline">No plano</Badge>;
+}
+
+// ── Week ────────────────────────────────────────────────────────────────────
+function WeekView({ week, runs, paces, onStart }: { week: RunWeek | null; runs: StravaActivity[]; paces: Paces; onStart: (w: RunWorkout) => void }) {
+  const t = today();
+  if (!week) return null;
+  const matches = matchWeek(week, runs, t, paces);
+  const doneKm = matches.reduce((s, m) => s + (m.activity ? m.activity.distanceM / 1000 : 0), 0);
+  const days = Array.from({ length: 7 }, (_, i) => addDays(week.start, i));
+  return (
+    <div className="space-y-3">
+      <Card padding="sm">
+        <div className="grid grid-cols-3 gap-2 text-center">
+          <Stat value={fmtKm(Math.round(doneKm * 10) / 10)} label="feitos" />
+          <Stat value={week.km ? fmtKm(week.km) : "—"} label="no plano" />
+          <Stat value={`${matches.filter((m) => m.activity).length} de ${matches.length}`} label="corridas" />
+        </div>
+        <ProgressBar className="mt-3" value={matches.filter((m) => m.status === "done").length} max={matches.length} label="Corridas feitas na semana" />
+        {week.lighter && <p className="mt-2 text-xs text-muted-foreground">Semana mais leve: a cada 4 semanas o volume baixa para o corpo assimilar o treino.</p>}
+      </Card>
+      {days.map((d) => {
+        const m = matches.find((x) => x.workout.date === d);
+        if (!m) {
+          return (
+            <div key={d} className="grid grid-cols-[40px_1fr] items-center gap-3 rounded-3xl border border-dashed border-line-strong px-4 py-3">
+              <DayLabel date={d} /><span className="text-sm text-muted-foreground">Sem corrida</span>
+            </div>
+          );
+        }
+        return (
+          <div key={d} className={`grid grid-cols-[40px_1fr_auto] items-center gap-3 rounded-3xl border bg-card px-4 py-3 ${d === t ? "border-brand ring-1 ring-brand" : "border-border"}`}>
+            <DayLabel date={d} />
+            <div className="min-w-0">
+              <p className="text-sm font-semibold">{m.workout.title}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {m.activity ? `Strava: ${fmtKm(m.activity.distanceM / 1000)} · ${formatPace(m.activity.movingS / (m.activity.distanceM / 1000))} /km` : m.workout.steps.map((s) => s.label).slice(0, 2).join(" · ")}
+              </p>
+            </div>
+            {m.status === "today" ? <Button size="sm" onClick={() => onStart(m.workout)}><Play /> Correr</Button> : <StatusBadge status={m.status} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function DayLabel({ date }: { date: string }) {
+  return <span className="text-center text-xs font-semibold uppercase leading-tight text-muted-foreground">{dayName(date)}<b className="block font-display text-xl text-foreground">{dayNum(date)}</b></span>;
+}
+
+// ── Whole plan ──────────────────────────────────────────────────────────────
+function PlanView({ plan, runs, paces, config }: { plan: RunWeek[]; runs: StravaActivity[]; paces: Paces; config: RunPlanConfig }) {
+  const t = today();
+  const [open, setOpen] = useState<number | null>(weekOf(plan, t)?.index ?? 0);
+  const goal = goalById(config.goal);
+  return (
+    <div className="space-y-2">
+      <p className="text-sm text-muted-foreground">{goal.source}. Volume sobe no máximo 10% por semana, com uma semana mais leve a cada 4.</p>
+      {plan.map((w) => {
+        const isOpen = open === w.index;
+        const matches = matchWeek(w, runs, t, paces);
+        const done = matches.filter((m) => m.status === "done" || m.status === "partial").length;
+        const current = t >= w.start && t < addDays(w.start, 7);
+        return (
+          <div key={w.index} className={`rounded-3xl border bg-card ${current ? "border-brand" : "border-border"}`}>
+            <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : w.index)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
+              <span className="type-number w-8 text-lg text-muted-foreground">{w.index + 1}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold">{w.phase}{w.lighter ? " · leve" : ""}</span>
+                <span className="block text-xs text-muted-foreground">{new Date(`${w.start}T12:00:00`).toLocaleDateString("pt-BR", { day: "numeric", month: "short" })} · {w.km ? fmtKm(w.km) : `${w.workouts.length} sessões`}{w.start <= t ? ` · ${done} de ${w.workouts.length} feitos` : ""}</span>
+              </span>
+              <ChevronDown className={`h-5 w-5 text-muted-foreground transition-transform ${isOpen ? "rotate-180" : ""}`} aria-hidden />
+            </button>
+            {isOpen && (
+              <ul className="divide-y divide-border border-t border-border px-4">
+                {matches.map((m) => (
+                  <li key={m.workout.date} className="flex items-center justify-between gap-3 py-2.5">
+                    <span className="min-w-0 text-sm"><b className="font-semibold">{dayName(m.workout.date)} {dayNum(m.workout.date)}</b> · {m.workout.title}</span>
+                    <StatusBadge status={m.status} />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Progress ────────────────────────────────────────────────────────────────
+function ProgressView({ plan, runs, paces, config }: { plan: RunWeek[]; runs: StravaActivity[]; paces: Paces; config: RunPlanConfig }) {
+  const t = today();
+  const thisWeek = mondayOf(t);
+  // Six weeks of runs before this one, this week, then up to three weeks of the plan.
+  const bars: { label: string; km: number; planned: boolean }[] = [];
+  for (let i = -6; i <= 3; i++) {
+    const start = addDays(thisWeek, i * 7);
+    const label = `${dayNum(start)}/${Number(start.slice(5, 7))}`;
+    if (i <= 0) {
+      const km = runs.filter((a) => a.date >= start && a.date < addDays(start, 7)).reduce((s, a) => s + a.distanceM, 0) / 1000;
+      bars.push({ label, km: Math.round(km * 10) / 10, planned: false });
+    } else {
+      const w = plan.find((x) => x.start === start);
+      if (w) bars.push({ label, km: w.km, planned: true });
+    }
+  }
+  const max = Math.max(5, ...bars.map((b) => b.km));
+  const top = Math.ceil(max / 5) * 5;
+  const done = plan.flatMap((w) => (w.start <= t ? matchWeek(w, runs, t, paces) : [])).filter((m) => m.workout.date < t || m.activity);
+  const kept = done.filter((m) => m.status === "done").length;
+  const easy = done.filter((m) => m.activity && m.paceNote && (m.workout.kind === "easy" || m.workout.kind === "long"));
+  const tooFast = easy.filter((m) => m.paceNote!.includes("mais rápido")).length;
+
+  return (
+    <div className="space-y-4">
+      <Card padding="sm">
+        <Eyebrow tone="muted">Km por semana</Eyebrow>
+        <div className="mt-3 flex h-40 items-end gap-1.5" role="img" aria-label={`Km por semana: ${bars.map((b) => `${b.label} ${b.km}${b.planned ? " no plano" : ""}`).join(", ")}`}>
+          {bars.map((b) => (
+            <div key={b.label} className="flex min-w-0 flex-1 flex-col items-center gap-1">
+              <span className="text-[10px] font-semibold tabular-nums">{b.km ? b.km.toLocaleString("pt-BR") : ""}</span>
+              <div className="w-full rounded-md" style={{ height: `${(b.km / top) * 110}px`, minHeight: 2, background: b.planned ? "var(--line-strong)" : "var(--accent-base)" }} />
+              <span className="text-[10px] text-muted-foreground">{b.label}</span>
+            </div>
+          ))}
+        </div>
+        <div className="mt-2 flex gap-4 text-xs text-muted-foreground">
+          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[var(--accent-base)]" />Feito (Strava)</span>
+          <span className="flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm bg-[var(--line-strong)]" />No plano</span>
+        </div>
+      </Card>
+
+      {done.length > 0 && (
+        <Card padding="sm" className="grid grid-cols-2 gap-3">
+          <Stat value={`${kept} de ${done.length}`} label="treinos cumpridos" />
+          <Stat value={easy.length ? `${Math.round(((easy.length - tooFast) / easy.length) * 100)}%` : "—"} label="leves no ritmo certo" />
+        </Card>
+      )}
+
+      <Card padding="sm">
+        <Eyebrow tone="muted">Seus ritmos · VDOT {Math.round(config.vdot)}</Eyebrow>
+        <table className="mt-2 w-full text-sm">
+          <tbody className="divide-y divide-border">
+            {([["E", "Leve e longão", `${formatPace(paces.E)} – ${formatPace(paces.easySlow)}`], ["M", "Maratona", formatPace(paces.M)], ["HM", "Meia maratona", formatPace(paces.HM)], ["T", "Limiar", formatPace(paces.T)], ["I", "Intervalado", formatPace(paces.I)], ["R", "Repetição", formatPace(paces.R)]] as const).map(([z, label, v]) => (
+              <tr key={z}><td className="py-2"><span className="mr-2 inline-block h-2.5 w-2.5 rounded-full" style={{ background: ZONE_COLOR[z] }} />{label}</td><td className="py-2 text-right font-semibold tabular-nums">{v} /km</td></tr>
+            ))}
+          </tbody>
+        </table>
+        <p className="mt-2 text-xs text-muted-foreground">Tabela VDOT do Jack Daniels. Quando uma corrida sua indicar um VDOT maior, o Forma oferece atualizar os ritmos.</p>
+      </Card>
+    </div>
+  );
+}
+
+// ── Guided run ──────────────────────────────────────────────────────────────
+type Fix = { lat: number; lng: number; t: number };
+
+/**
+ * Follows the workout segment by segment: a countdown (time segments) or the distance left (GPS), the target pace
+ * and the live pace, with a spoken cue at each change. GPS only runs while the screen is on, so the screen is kept on.
+ * Nothing is saved here: the run recorded on Strava is what marks the workout as done.
+ */
+function GuidedRun({ workout, paces, onClose }: { workout: RunWorkout; paces: Paces; onClose: () => void }) {
+  // Treadmill: no GPS, so distance steps become time at the target pace, and the target is shown as belt speed.
+  const [treadmill, setTreadmill] = useState(() => { try { return localStorage.getItem(TREADMILL_KEY) === "1"; } catch { return false; } });
+  const segments = useMemo(() => {
+    const list = segmentsOf(workout, paces);
+    return treadmill
+      ? list.map((s): RunSegment => {
+          if (!s.meters) return s;
+          const { meters, ...rest } = s;
+          return { ...rest, seconds: Math.round((meters / 1000) * segmentPace(s, paces)) };
+        })
+      : list;
+  }, [workout, paces, treadmill]);
+  const [index, setIndex] = useState(0);
+  const [running, setRunning] = useState(false);
+  const [elapsed, setElapsed] = useState(0); // seconds in the current segment
+  const [total, setTotal] = useState(0);
+  const [meters, setMeters] = useState(0); // metres in the current segment
+  const [totalM, setTotalM] = useState(0);
+  const [pace, setPace] = useState<number | null>(null);
+  const [gps, setGps] = useState<"off" | "waiting" | "ok" | "denied">("off");
+  const fixes = useRef<Fix[]>([]);
+  const last = useRef<Fix | null>(null);
+  const lastPaceCue = useRef(0);
+  useWakeLock(running);
+
+  const seg: RunSegment | undefined = segments[index];
+  const done = index >= segments.length;
+
+  // Clock.
+  useEffect(() => {
+    if (!running || done) return;
+    const id = setInterval(() => { setElapsed((e) => e + 1); setTotal((x) => x + 1); }, 1000);
+    return () => clearInterval(id);
+  }, [running, done]);
+
+  // GPS: distance from fixes better than 25 m, pace over the last ~30 s.
+  useEffect(() => {
+    if (!running || done || treadmill || typeof navigator === "undefined" || !navigator.geolocation) return;
+    setGps((g) => (g === "ok" ? g : "waiting"));
+    const id = navigator.geolocation.watchPosition(
+      (pos) => {
+        if (pos.coords.accuracy > 25) return;
+        const fix = { lat: pos.coords.latitude, lng: pos.coords.longitude, t: pos.timestamp };
+        setGps("ok");
+        if (last.current) {
+          const d = gpsDistance(last.current, fix);
+          const dt = (fix.t - last.current.t) / 1000;
+          if (d < 1 || dt <= 0 || d / dt > 10) { if (d / dt > 10) last.current = fix; return; } // ignore jitter and jumps
+          setMeters((m) => m + d);
+          setTotalM((m) => m + d);
+        }
+        last.current = fix;
+        fixes.current = [...fixes.current.filter((f) => fix.t - f.t <= 30000), fix];
+        const first = fixes.current[0]!;
+        const span = fixes.current.reduce((s, f, i, a) => (i ? s + gpsDistance(a[i - 1]!, f) : 0), 0);
+        if (fix.t - first.t >= 10000 && span > 15) setPace((fix.t - first.t) / 1000 / (span / 1000));
+      },
+      (err) => setGps(err.code === err.PERMISSION_DENIED ? "denied" : "waiting"),
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 20000 },
+    );
+    return () => navigator.geolocation.clearWatch(id);
+  }, [running, done, treadmill]);
+
+  // Segment end: by time, or by GPS distance.
+  useEffect(() => {
+    if (!seg || !running) return;
+    const over = seg.seconds ? elapsed >= seg.seconds : seg.meters ? meters >= seg.meters : false;
+    if (over) advance();
+    else if (seg.seconds && seg.seconds - elapsed === 10 && seg.seconds >= 30) speak(`Faltam 10 segundos. Depois: ${segments[index + 1]?.label ?? "fim"}.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [elapsed, meters]);
+
+  // Spoken pace check at most once a minute, when clearly off the target.
+  useEffect(() => {
+    if (!seg?.pace || pace === null || !running || total - lastPaceCue.current < 60 || elapsed < 30) return;
+    if (pace < seg.pace[0] - 5) { speak("Mais devagar. Você está acima do ritmo."); lastPaceCue.current = total; }
+    else if (pace > seg.pace[1] + 10 && seg.zone !== "E") { speak("Acelere um pouco."); lastPaceCue.current = total; }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pace]);
+
+  function cue(s: RunSegment | undefined) {
+    if (!s) { speak("Treino concluído. Bom trabalho! Salve a corrida no Strava."); return; }
+    const amount = s.seconds ? (s.seconds >= 60 ? `${Math.round(s.seconds / 60)} minutos` : `${s.seconds} segundos`) : s.meters ? (s.meters >= 1000 ? `${(s.meters / 1000).toLocaleString("pt-BR")} quilômetros` : `${s.meters} metros`) : "";
+    const target = treadmill
+      ? `, esteira a ${speedOf(segmentPace(s, paces)).replace(".", ",")} quilômetros por hora`
+      : s.pace ? (s.zone === "E" ? ", ritmo leve" : `, ritmo ${formatPace((s.pace[0] + s.pace[1]) / 2).replace(":", " e ")} por quilômetro`) : "";
+    speak(`${s.label}. ${amount}${target}.`);
+  }
+
+  function advance() {
+    const next = index + 1;
+    setIndex(next);
+    setElapsed(0);
+    setMeters(0);
+    cue(segments[next]);
+    if (next >= segments.length) setRunning(false);
+  }
+
+  function start() {
+    unlockVoice();
+    setRunning(true);
+    if (total === 0) cue(seg);
+  }
+
+  const remaining = seg ? (seg.seconds ? `${clock(Math.max(0, seg.seconds - elapsed))}` : seg.meters ? distanceLeft(seg.meters - meters) : "") : "";
+  const progress = seg ? (seg.seconds ? elapsed / seg.seconds : seg.meters ? meters / seg.meters : 0) : 1;
+  const paceState = seg?.pace && pace !== null ? (pace < seg.pace[0] - 5 ? "fast" : pace > seg.pace[1] + 10 ? "slow" : "ok") : null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" role="dialog" aria-modal aria-label="Correr agora">
+      <div className="flex items-center justify-between gap-3 px-4 py-3">
+        <div className="min-w-0"><Eyebrow>Correr agora</Eyebrow><p className="truncate font-semibold">{workout.title}</p></div>
+        <Button variant="ghost" size="icon" aria-label="Fechar" onClick={() => { if (total > 0 && !done) toast("Treino guiado encerrado. A corrida no Strava continua valendo."); onClose(); }}><X /></Button>
+      </div>
+
+      <div className="flex flex-1 flex-col items-center justify-center gap-5 px-6 text-center">
+        {done ? (
+          <>
+            <span className="grid h-16 w-16 place-items-center rounded-full bg-brand-soft text-accent"><Check className="h-8 w-8" /></span>
+            <p className="type-h1">Treino concluído</p>
+            <p className="text-muted-foreground">{clock(total)}{totalM > 50 ? ` · ${fmtKm(Math.round(totalM / 100) / 10)} pelo GPS` : ""}. Salve a corrida no Strava e ela marca o treino como feito aqui.</p>
+          </>
+        ) : seg && (
+          <>
+            <div className="space-y-1">
+              <Badge variant={ZONE_BADGE[seg.zone]}>{ZONE_LABEL[seg.zone]}</Badge>
+              <p className="type-h1">{seg.label}</p>
+              <p className="text-sm text-muted-foreground">Etapa {index + 1} de {segments.length}</p>
+            </div>
+            <p className="type-display text-7xl" aria-live="off">{remaining}</p>
+            <ProgressBar className="w-full max-w-xs" value={progress * 100} max={100} size="lg" label="Etapa" />
+            <div className="grid w-full max-w-xs grid-cols-2 gap-3">
+              {treadmill ? (<>
+                <Card padding="sm"><p className="type-caption">Velocidade</p><p className="type-number text-2xl">{speedOf(segmentPace(seg, paces)).replace(".", ",")} km/h</p><p className="text-xs text-muted-foreground">inclinação 1%</p></Card>
+                <Card padding="sm"><p className="type-caption">Ritmo</p><p className="type-number text-2xl">{seg.pace ? formatPace(segmentPace(seg, paces)) : "Caminhar"}</p><p className="text-xs text-muted-foreground">por km</p></Card>
+              </>) : (<>
+              <Card padding="sm"><p className="type-caption">Ritmo-alvo</p><p className="type-number text-2xl">{seg.pace ? (seg.zone === "E" ? `${formatPace(seg.pace[0])}–${formatPace(seg.pace[1])}` : formatPace((seg.pace[0] + seg.pace[1]) / 2)) : "Caminhar"}</p></Card>
+              <Card padding="sm" className={paceState === "fast" ? "border-warning" : paceState === "slow" ? "border-info" : ""}>
+                <p className="type-caption">Seu ritmo</p>
+                <p className="type-number text-2xl">{pace !== null ? formatPace(pace) : "—"}</p>
+                {paceState && <p className={`text-xs font-semibold ${paceState === "ok" ? "text-success-text" : paceState === "fast" ? "text-warning-text" : "text-info-text"}`}>{paceState === "ok" ? "No alvo" : paceState === "fast" ? "Rápido demais" : "Lento"}</p>}
+              </Card>
+              </>)}
+            </div>
+            {total === 0 && !running && (
+              <div className="grid w-full max-w-xs grid-cols-2 gap-1 rounded-full bg-muted p-1" role="radiogroup" aria-label="Onde você vai correr">
+                {([[false, "Rua"], [true, "Esteira"]] as const).map(([v, label]) => (
+                  <button key={label} type="button" role="radio" aria-checked={treadmill === v}
+                    onClick={() => { setTreadmill(v); try { localStorage.setItem(TREADMILL_KEY, v ? "1" : "0"); } catch { /* private mode */ } }}
+                    className={`rounded-full py-2 text-sm font-bold ${treadmill === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>{label}</button>
+                ))}
+              </div>
+            )}
+            {seg.next && <p className="text-sm text-muted-foreground">Depois: <b className="text-foreground">{seg.next}</b></p>}
+            {gps === "denied" && <p className="text-xs text-warning-text">Sem acesso à localização: as etapas por distância avançam no botão.</p>}
+            {gps === "waiting" && running && <p className="text-xs text-muted-foreground">Procurando o GPS…</p>}
+          </>
+        )}
+      </div>
+
+      {!done && (
+        <div className="flex items-center justify-center gap-3 px-6 pb-6">
+          <Button variant="outline" size="lg" className="flex-1" onClick={advance}><SkipForward /> Pular etapa</Button>
+          <Button size="lg" className="flex-1" onClick={() => (running ? setRunning(false) : start())}>{running ? <><Pause /> Pausar</> : <><Play /> {total ? "Continuar" : "Começar"}</>}</Button>
+        </div>
+      )}
+      {done && <div className="px-6 pb-6"><Button size="lg" className="w-full" onClick={onClose}>Fechar</Button></div>}
+      <p className="px-6 pb-3 text-center text-xs text-muted-foreground">
+        {treadmill ? "Na esteira, as etapas são por tempo. Grave a corrida no relógio ou na pulseira como esteira para ela chegar ao Strava." : "Mantenha a tela ligada: o GPS do navegador para quando o celular bloqueia."}
+      </p>
+    </div>
+  );
+}
+
+const TREADMILL_KEY = "forma.run.treadmill";
+
+/** Pace to hold on a segment (s/km): the middle of its range, or an easy jog/walk for recoveries. */
+const segmentPace = (s: RunSegment, p: Paces) => (s.pace ? (s.pace[0] + s.pace[1]) / 2 : s.zone === "walk" ? 600 : p.easySlow * 1.1);
+/** Treadmill belt speed for a pace, km/h to one decimal (Jones & Doust 1996: 1% incline matches outdoor effort). */
+const speedOf = (secondsPerKm: number) => (3600 / secondsPerKm).toFixed(1);
+
+const distanceLeft = (m: number) => (m >= 1000 ? `${(Math.max(0, m) / 1000).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} km` : `${Math.max(0, Math.round(m))} m`);
+
+const clock = (s: number) => {
+  const m = Math.floor(s / 60), r = s % 60;
+  return m >= 60 ? `${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}:${String(r).padStart(2, "0")}` : `${m}:${String(r).padStart(2, "0")}`;
+};
+
