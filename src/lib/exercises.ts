@@ -72,6 +72,8 @@ export type Exercise = {
   mediaId?: string;
   /** Swap-only option: the plan generator keeps using the original library. */
   extra?: boolean;
+  /** Needs experience (technique, strength or balance): plans for beginners leave it out. */
+  advanced?: boolean;
 };
 
 const BASE: Exercise[] = [
@@ -1077,6 +1079,899 @@ const EXTRAS: Extra[] = [
     id: "rosca-inversa-halteres", name: "Rosca inversa com halteres", group: "antebraco", equipment: "Halteres", compound: false, pattern: "punho", media: "rosca-direta",
     steps: ["Em pé, segure os halteres com as palmas para trás.", "Dobre os cotovelos subindo os halteres até os ombros.", "Desça devagar."],
     posture: ["Cotovelos parados ao lado do corpo.", "Punhos retos, sem dobrar para baixo.", "Trabalha a parte de cima do antebraço."],
+  },
+  // Ampliação de 2026-11-30: mais 176 opções em todos os grupos, cada uma com fotos de execução.
+  // Peito — ampliação de 2026-11-30
+  {
+    id: "supino-aberto", name: "Supino reto pegada aberta", group: "peito", equipment: "Barra e banco", compound: true, pattern: "empurrar-horizontal", media: "supino-reto",
+    steps: ["Deite no banco com os olhos abaixo da barra.", "Segure a barra bem além da largura dos ombros.", "Desça controlando até o meio do peito.", "Empurre de volta até estender os braços."],
+    posture: ["Escápulas juntas e para baixo.", "Pés firmes no chão e glúteos no banco.", "Não deixe a barra quicar no peito."],
+  },
+  {
+    id: "supino-articulado", name: "Supino reto articulado (hammer)", group: "peito", equipment: "Máquina", compound: true, pattern: "empurrar-horizontal", media: "supino-reto",
+    steps: ["Ajuste o banco para as alças ficarem na linha do meio do peito.", "Empurre as alças à frente até quase estender os braços.", "Volte devagar até sentir o peito alongar."],
+    posture: ["Costas apoiadas no encosto.", "Ombros baixos, longe das orelhas.", "Não trave os cotovelos no final."],
+  },
+  {
+    id: "supino-declinado-maquina", name: "Supino declinado na máquina", group: "peito", equipment: "Máquina", compound: true, pattern: "empurrar-horizontal", media: "supino-reto",
+    steps: ["Sente na máquina com as alças na linha da parte baixa do peito.", "Empurre para a frente e para baixo até quase estender os braços.", "Volte devagar."],
+    posture: ["Costas apoiadas no encosto.", "Punhos retos.", "Controle a volta em 2–3 segundos."],
+  },
+  {
+    id: "supino-declinado-smith", name: "Supino declinado no Smith", group: "peito", equipment: "Máquina Smith e banco declinado", compound: true, pattern: "empurrar-horizontal", media: "supino-reto",
+    steps: ["Posicione o banco declinado para a barra descer na parte baixa do peito.", "Destrave a barra girando os punhos.", "Desça controlando e empurre de volta."],
+    posture: ["Pernas presas no apoio do banco.", "Cotovelos a ~45° do corpo.", "Trave a barra nos ganchos ao terminar."],
+  },
+  {
+    id: "supino-unilateral-halter", name: "Supino unilateral com halter", group: "peito", equipment: "Halter e banco", compound: true, pattern: "empurrar-horizontal", media: "supino-inclinado",
+    steps: ["Deite no banco reto com um halter numa mão, na altura do peito.", "Empurre o halter para cima até estender o braço.", "Desça devagar e complete as repetições antes de trocar de lado."],
+    posture: ["Abdômen firme para o tronco não girar.", "Mão livre segurando o banco.", "Cotovelo a ~45° do tronco."],
+  },
+  {
+    id: "supino-inclinado-neutro", name: "Supino inclinado com halteres pegada neutra", group: "peito", equipment: "Halteres e banco", compound: true, pattern: "empurrar-horizontal", media: "supino-inclinado",
+    steps: ["Ajuste o banco entre 30° e 45°.", "Segure os halteres com as palmas uma para a outra, na altura do peito.", "Empurre para cima e desça devagar."],
+    posture: ["Cotovelos próximos ao tronco.", "Escápulas encaixadas no banco.", "Boa opção para quem sente o ombro no supino comum."],
+  },
+  {
+    id: "supino-inclinado-cabo", name: "Supino inclinado na polia", group: "peito", equipment: "Polias baixas e banco", compound: true, pattern: "empurrar-horizontal", media: "supino-inclinado",
+    steps: ["Coloque o banco inclinado entre duas polias baixas.", "Deite segurando as alças na altura do peito.", "Empurre para cima aproximando as mãos.", "Volte devagar."],
+    posture: ["Escápulas juntas no banco.", "Cabos sempre tensos, sem deixar o peso bater.", "Punhos retos."],
+  },
+  {
+    id: "crucifixo-cabo-banco", name: "Crucifixo na polia no banco reto", group: "peito", equipment: "Polias baixas e banco", compound: false, pattern: "aduzir-ombro", media: "peck-deck",
+    steps: ["Deite no banco reto entre duas polias baixas, alças acima do peito.", "Abra os braços em arco até a linha dos ombros.", "Feche o arco contraindo o peito."],
+    posture: ["Cotovelos levemente flexionados e fixos.", "Não desça além da linha dos ombros.", "Movimento lento, sem impulso."],
+  },
+  {
+    id: "crossover-unilateral", name: "Crossover unilateral", group: "peito", equipment: "Polia alta com alça", compound: false, pattern: "aduzir-ombro", media: "peck-deck",
+    steps: ["Fique de lado para a polia alta segurando a alça com a mão mais próxima.", "Traga a mão em arco para baixo e à frente, cruzando o corpo.", "Volte devagar e troque de lado ao terminar."],
+    posture: ["Tronco parado, sem girar.", "Cotovelo levemente flexionado.", "Segure 1 segundo no fim do movimento."],
+  },
+  {
+    id: "crucifixo-unilateral", name: "Crucifixo unilateral com halter", group: "peito", equipment: "Halter e banco", compound: false, pattern: "aduzir-ombro", media: "supino-inclinado",
+    steps: ["Deite no banco com um halter acima do peito, palma para dentro.", "Abra o braço em arco até a linha do ombro.", "Feche o arco de volta ao topo."],
+    posture: ["Abdômen firme para não girar.", "Cotovelo levemente flexionado.", "Use carga leve: o ombro fica exposto."],
+  },
+  {
+    id: "crucifixo-elastico", name: "Crucifixo em pé com elástico", group: "peito", equipment: "Elástico", compound: false, pattern: "aduzir-ombro", media: "peck-deck",
+    steps: ["Prenda o elástico atrás de você na altura do peito.", "Com os braços abertos, traga as mãos à frente até se encontrarem.", "Volte devagar."],
+    posture: ["Um pé à frente do outro para firmar.", "Cotovelos levemente flexionados.", "Bom para treinar em casa ou em viagem."],
+  },
+  {
+    id: "flexao-aberta", name: "Flexão com mãos afastadas", group: "peito", equipment: "Peso corporal", compound: true, pattern: "empurrar-horizontal", media: "flexao",
+    steps: ["Mãos no chão bem além da largura dos ombros.", "Desça o corpo inteiro até o peito quase tocar o chão.", "Empurre de volta."],
+    posture: ["Corpo em linha reta da cabeça aos calcanhares.", "Abdômen e glúteos contraídos.", "Se precisar, apoie os joelhos."],
+  },
+  {
+    id: "flexao-declinada", name: "Flexão declinada (pés elevados)", group: "peito", equipment: "Peso corporal e banco", compound: true, pattern: "empurrar-horizontal", media: "flexao",
+    steps: ["Apoie os pés num banco e as mãos no chão, um pouco além dos ombros.", "Desça até o peito perto do chão.", "Empurre de volta."],
+    posture: ["Corpo reto, sem deixar o quadril cair.", "Cotovelos a ~45° do tronco.", "Quanto mais alto o apoio, mais difícil."],
+  },
+  {
+    id: "flexao-explosiva", name: "Flexão explosiva", group: "peito", equipment: "Peso corporal", compound: true, pattern: "empurrar-horizontal", media: "flexao", advanced: true,
+    steps: ["Na posição de flexão, desça controlando.", "Empurre o chão com força para as mãos saírem do chão.", "Aterrisse com os cotovelos levemente flexionados e emende a próxima."],
+    posture: ["Corpo reto o tempo todo.", "Aterrissagem suave.", "Pare quando perder a explosão."],
+  },
+  {
+    id: "svend-press", name: "Svend press com anilha", group: "peito", equipment: "Anilha", compound: false, pattern: "aduzir-ombro", media: "peck-deck",
+    steps: ["Em pé, aperte uma ou duas anilhas entre as palmas na frente do peito.", "Estenda os braços à frente sem parar de apertar.", "Volte ao peito devagar."],
+    posture: ["Aperte as anilhas o tempo todo.", "Ombros baixos.", "Carga leve: o esforço vem do aperto."],
+  },
+  {
+    id: "supino-chao-halteres", name: "Supino no chão com halteres (floor press)", group: "peito", equipment: "Halteres", compound: true, pattern: "empurrar-horizontal", media: "supino-inclinado",
+    steps: ["Deite no chão com os joelhos dobrados e os halteres acima do peito.", "Desça até os braços encostarem no chão.", "Empurre de volta ao topo."],
+    posture: ["Cotovelos a ~45° do tronco.", "Pausa curta com o braço no chão, sem relaxar.", "Bom para treinar em casa."],
+  },
+  // Costas — ampliação de 2026-11-30
+  {
+    id: "remada-curvada-neutra", name: "Remada curvada com halteres pegada neutra", group: "costas", equipment: "Halteres", compound: true, pattern: "puxar-horizontal", media: "remada-curvada",
+    steps: ["Incline o tronco à frente com os joelhos levemente flexionados.", "Segure os halteres com as palmas uma para a outra.", "Puxe até a cintura, cotovelos junto ao corpo.", "Desça devagar."],
+    posture: ["Coluna neutra, nunca arredondada.", "Abdômen firme.", "Esprema as escápulas no topo."],
+  },
+  {
+    id: "remada-kettlebell", name: "Remada unilateral com kettlebell", group: "costas", equipment: "Kettlebell", compound: true, pattern: "puxar-horizontal", media: "remada-curvada",
+    steps: ["Apoie uma mão num banco ou na coxa, tronco inclinado.", "Puxe o kettlebell até a cintura.", "Desça devagar e troque de lado ao terminar."],
+    posture: ["Costas retas.", "Puxe com o cotovelo, não com a mão.", "Tronco sem girar."],
+  },
+  {
+    id: "remada-renegada", name: "Remada renegada", group: "costas", equipment: "Kettlebells ou halteres", compound: true, pattern: "puxar-horizontal", media: "remada-curvada", advanced: true,
+    steps: ["Fique na posição de prancha alta, mãos nos kettlebells.", "Puxe um kettlebell até a cintura sem girar o quadril.", "Apoie e repita com o outro lado."],
+    posture: ["Pés afastados para ter equilíbrio.", "Quadril alinhado com os ombros.", "Abdômen e glúteos contraídos."],
+  },
+  {
+    id: "remada-deitada-barra", name: "Remada deitada no banco com barra", group: "costas", equipment: "Barra e banco alto", compound: true, pattern: "puxar-horizontal", media: "remada-curvada",
+    steps: ["Deite de bruços num banco alto com a barra embaixo.", "Puxe a barra até tocar a parte de baixo do banco.", "Desça até estender os braços."],
+    posture: ["Peito sempre apoiado: a lombar descansa.", "Esprema as escápulas no topo.", "Sem tirar a cabeça do banco aos trancos."],
+  },
+  {
+    id: "remada-suspensa", name: "Remada no suspenso (TRX)", group: "costas", equipment: "Fitas de suspensão", compound: true, pattern: "puxar-horizontal", media: "remada-baixa",
+    steps: ["Segure as alças e incline o corpo para trás com os braços estendidos.", "Puxe o peito em direção às mãos.", "Volte devagar."],
+    posture: ["Corpo reto como uma prancha.", "Quanto mais deitado, mais difícil.", "Junte as escápulas no topo."],
+  },
+  {
+    id: "remada-ajoelhado-polia", name: "Remada ajoelhado na polia alta", group: "costas", equipment: "Polia alta com barra", compound: true, pattern: "puxar-vertical", media: "puxada",
+    steps: ["Ajoelhe de frente para a polia alta segurando a barra.", "Puxe a barra até a altura do peito, cotovelos para baixo e para trás.", "Volte estendendo os braços."],
+    posture: ["Tronco firme, levemente inclinado.", "Ombros baixos.", "Sem balançar o corpo."],
+  },
+  {
+    id: "puxada-ajoelhado-unilateral", name: "Puxada unilateral ajoelhado na polia", group: "costas", equipment: "Polia alta com alça", compound: true, pattern: "puxar-vertical", media: "puxada",
+    steps: ["Ajoelhe de frente para a polia alta segurando a alça com uma mão.", "Puxe o cotovelo para baixo, junto ao corpo.", "Volte devagar e troque de lado."],
+    posture: ["Tronco parado, sem girar.", "Ombro longe da orelha.", "Sinta as costas puxando, não o braço."],
+  },
+  {
+    id: "remada-unilateral-pe-cabo", name: "Remada unilateral em pé na polia", group: "costas", equipment: "Polia baixa com alça", compound: true, pattern: "puxar-horizontal", media: "remada-baixa",
+    steps: ["Em pé, de frente para a polia baixa, segure a alça com uma mão.", "Puxe a alça até a cintura girando levemente a palma.", "Volte devagar e troque de lado."],
+    posture: ["Joelhos levemente flexionados.", "Tronco firme.", "Escápula para trás no fim do movimento."],
+  },
+  {
+    id: "barra-fixa-neutra", name: "Barra fixa pegada neutra", group: "costas", equipment: "Barra fixa com triângulo", compound: true, pattern: "puxar-vertical", media: "barra-fixa", advanced: true,
+    steps: ["Pendure-se no triângulo apoiado sobre a barra.", "Puxe até o peito chegar perto do triângulo.", "Desça até estender os braços."],
+    posture: ["Comece puxando os ombros para baixo.", "Peito para cima.", "Sem balançar as pernas."],
+  },
+  {
+    id: "barra-fixa-lastro", name: "Barra fixa com carga", group: "costas", equipment: "Barra fixa e cinto de carga", compound: true, pattern: "puxar-vertical", media: "barra-fixa", advanced: true,
+    steps: ["Prenda uma anilha ou halter no cinto.", "Segure a barra com as palmas para a frente.", "Puxe até o queixo passar a barra e desça devagar."],
+    posture: ["Só depois de fazer 8 ou mais barras sem carga.", "Sem balançar o corpo.", "Desça até estender os braços."],
+  },
+  {
+    id: "barra-fixa-escapular", name: "Barra escapular", group: "costas", equipment: "Barra fixa", compound: false, pattern: "puxar-vertical", media: "barra-fixa",
+    steps: ["Pendure-se na barra com os braços estendidos.", "Sem dobrar os cotovelos, puxe os ombros para baixo e o corpo sobe alguns centímetros.", "Relaxe devagar."],
+    posture: ["Braços sempre estendidos.", "Movimento curto e controlado.", "Bom preparo para a barra fixa."],
+  },
+  {
+    id: "pullover-barra", name: "Pullover com barra", group: "costas", equipment: "Barra W e banco", compound: false, pattern: "puxar-vertical", media: "puxada",
+    steps: ["Deite no banco com a barra acima do peito, cotovelos levemente dobrados.", "Leve a barra para trás da cabeça em arco até sentir alongar.", "Traga de volta acima do peito."],
+    posture: ["Cotovelos com a mesma dobra o tempo todo.", "Lombar apoiada.", "Carga moderada."],
+  },
+  // Quadríceps — ampliação de 2026-11-30
+  {
+    id: "agachamento-halteres", name: "Agachamento com halteres", group: "quadriceps", equipment: "Halteres", compound: true, pattern: "agachar", media: "agachamento",
+    steps: ["Em pé, um halter em cada mão ao lado do corpo.", "Desça empurrando o quadril para trás até as coxas ficarem paralelas ao chão.", "Suba empurrando o chão."],
+    posture: ["Peito aberto, olhar à frente.", "Joelhos na direção dos pés.", "Calcanhares no chão."],
+  },
+  {
+    id: "agachamento-sumo-halter", name: "Agachamento sumô com halter", group: "quadriceps", equipment: "Halter", compound: true, pattern: "agachar", media: "agachamento",
+    steps: ["Pés bem afastados e virados para fora, halter entre as pernas.", "Desça mantendo o tronco ereto.", "Suba contraindo glúteos e parte interna das coxas."],
+    posture: ["Joelhos abertos, na direção dos pés.", "Coluna neutra.", "Halter solto, braços estendidos."],
+  },
+  {
+    id: "agachamento-caixote", name: "Agachamento no caixote (box squat)", group: "quadriceps", equipment: "Barra, rack e caixote", compound: true, pattern: "agachar", media: "agachamento",
+    steps: ["Coloque um caixote atrás de você na altura em que as coxas ficam paralelas.", "Com a barra no trapézio, sente no caixote controlando.", "Sem relaxar, suba empurrando o chão."],
+    posture: ["Sente de leve, sem desabar.", "Canelas quase verticais.", "Tronco firme o tempo todo."],
+  },
+  {
+    id: "agachamento-base-aberta", name: "Agachamento com base aberta", group: "quadriceps", equipment: "Barra e rack", compound: true, pattern: "agachar", media: "agachamento",
+    steps: ["Barra no trapézio, pés bem além da largura dos ombros e virados para fora.", "Desça até as coxas ficarem paralelas.", "Suba empurrando o chão."],
+    posture: ["Joelhos abertos, na direção dos pés.", "Peito aberto.", "Mais glúteo e adutores que o agachamento comum."],
+  },
+  {
+    id: "agachamento-base-fechada", name: "Agachamento com base fechada", group: "quadriceps", equipment: "Barra e rack", compound: true, pattern: "agachar", media: "agachamento",
+    steps: ["Barra no trapézio, pés mais juntos que a largura dos ombros.", "Desça até onde mantiver os calcanhares no chão.", "Suba empurrando o chão."],
+    posture: ["Tronco firme.", "Joelhos podem passar dos pés, calcanhares não saem do chão.", "Foco maior no quadríceps."],
+  },
+  {
+    id: "agachamento-kettlebells", name: "Agachamento frontal com dois kettlebells", group: "quadriceps", equipment: "Kettlebells", compound: true, pattern: "agachar", media: "agachamento",
+    steps: ["Segure dois kettlebells apoiados nos antebraços, na frente dos ombros.", "Desça até as coxas ficarem paralelas.", "Suba empurrando o chão."],
+    posture: ["Cotovelos para baixo e peito aberto.", "Tronco ereto.", "Calcanhares no chão."],
+  },
+  {
+    id: "agachamento-zercher", name: "Agachamento Zercher", group: "quadriceps", equipment: "Barra e rack", compound: true, pattern: "agachar", media: "agachamento", advanced: true,
+    steps: ["Segure a barra na dobra dos cotovelos, junto ao corpo.", "Desça até as coxas ficarem paralelas.", "Suba mantendo o tronco ereto."],
+    posture: ["Mãos juntas e barra colada no corpo.", "Abdômen bem firme.", "Use uma espuma na barra se incomodar."],
+  },
+  {
+    id: "agachamento-elastico", name: "Agachamento com elástico", group: "quadriceps", equipment: "Elástico", compound: true, pattern: "agachar", media: "agachamento",
+    steps: ["Pise no elástico com os pés na largura dos ombros e segure-o na altura dos ombros.", "Desça até as coxas ficarem paralelas.", "Suba empurrando o chão."],
+    posture: ["Peito aberto.", "Joelhos na direção dos pés.", "Bom para treinar em casa."],
+  },
+  {
+    id: "hack-barra", name: "Agachamento hack com barra", group: "quadriceps", equipment: "Barra", compound: true, pattern: "agachar", media: "agachamento", advanced: true,
+    steps: ["Em pé, segure a barra atrás das pernas com os braços estendidos.", "Agache até a barra passar dos joelhos.", "Suba empurrando o chão."],
+    posture: ["Peito aberto e costas retas.", "Barra rente às pernas.", "Calcanhares no chão."],
+  },
+  {
+    id: "hack-base-fechada", name: "Agachamento hack com base fechada", group: "quadriceps", equipment: "Máquina", compound: true, pattern: "agachar", media: "leg-press",
+    steps: ["Encaixe os ombros na máquina com os pés juntos no meio da plataforma.", "Desça até os joelhos formarem 90°.", "Suba empurrando a plataforma."],
+    posture: ["Costas apoiadas.", "Joelhos na direção dos pés.", "Não trave os joelhos no topo."],
+  },
+  {
+    id: "leg-press-fechado", name: "Leg press com pés juntos", group: "quadriceps", equipment: "Máquina", compound: true, pattern: "agachar", media: "leg-press",
+    steps: ["Sente na máquina com os pés juntos na parte baixa da plataforma.", "Destrave e desça até os joelhos formarem 90°.", "Empurre de volta sem travar os joelhos."],
+    posture: ["Lombar colada no encosto.", "Joelhos alinhados com os pés.", "Foco maior no quadríceps."],
+  },
+  {
+    id: "agachamento-sissy", name: "Agachamento sissy", group: "quadriceps", equipment: "Peso corporal ou anilha", compound: false, pattern: "estender-joelho", media: "extensora", advanced: true,
+    steps: ["Em pé, segure um apoio com uma mão e fique na ponta dos pés.", "Leve os joelhos à frente inclinando o corpo para trás.", "Suba contraindo as coxas."],
+    posture: ["Quadril, tronco e cabeça em linha.", "Desça só até onde controlar.", "Pare se sentir dor no joelho."],
+  },
+  {
+    id: "afundo-barra", name: "Afundo com barra", group: "quadriceps", equipment: "Barra e rack", compound: true, pattern: "unilateral-joelho", media: "afundo",
+    steps: ["Com a barra no trapézio, dê um passo à frente.", "Desça até os dois joelhos formarem 90°.", "Volte empurrando com a perna da frente."],
+    posture: ["Tronco ereto.", "Joelho da frente alinhado com o pé.", "Passo longo o bastante para o calcanhar ficar no chão."],
+  },
+  {
+    id: "afundo-caminhando-barra", name: "Afundo caminhando com barra", group: "quadriceps", equipment: "Barra", compound: true, pattern: "unilateral-joelho", media: "afundo",
+    steps: ["Com a barra no trapézio, dê um passo à frente e desça.", "Suba trazendo a perna de trás para o próximo passo.", "Siga alternando as pernas."],
+    posture: ["Tronco ereto.", "Joelho de trás quase toca o chão.", "Precisa de espaço livre à frente."],
+  },
+  {
+    id: "afundo-lateral", name: "Afundo lateral", group: "quadriceps", equipment: "Barra ou peso corporal", compound: true, pattern: "unilateral-joelho", media: "afundo",
+    steps: ["Pés bem afastados.", "Dobre um joelho levando o quadril para trás, a outra perna estendida.", "Volte e repita para o outro lado."],
+    posture: ["Pé da perna dobrada inteiro no chão.", "Peito aberto.", "Joelho na direção do pé."],
+  },
+  {
+    id: "afundo-deficit", name: "Afundo reverso com déficit", group: "quadriceps", equipment: "Barra e step", compound: true, pattern: "unilateral-joelho", media: "afundo",
+    steps: ["Fique em cima de um step baixo com a barra no trapézio.", "Dê um passo para trás, para fora do step, e desça.", "Volte empurrando com a perna da frente."],
+    posture: ["Tronco ereto.", "Desça um pouco além do afundo comum.", "Joelho da frente alinhado com o pé."],
+  },
+  {
+    id: "subida-banco-barra", name: "Subida no banco com barra", group: "quadriceps", equipment: "Barra e banco", compound: true, pattern: "unilateral-joelho", media: "afundo",
+    steps: ["Com a barra no trapézio, apoie um pé inteiro no banco.", "Suba empurrando com a perna de cima.", "Desça controlando e repita."],
+    posture: ["Empurre com a perna de cima, sem impulso na de baixo.", "Tronco ereto.", "Banco firme, da altura do joelho."],
+  },
+  {
+    id: "subida-banco-joelho", name: "Subida no banco com elevação de joelho", group: "quadriceps", equipment: "Banco", compound: true, pattern: "unilateral-joelho", media: "afundo",
+    steps: ["Apoie um pé no banco.", "Suba e traga o joelho da outra perna até a altura do quadril.", "Desça controlando e repita."],
+    posture: ["Equilíbrio no topo por um instante.", "Tronco ereto.", "Banco firme."],
+  },
+  {
+    id: "bulgaro-smith", name: "Agachamento búlgaro no Smith", group: "quadriceps", equipment: "Máquina Smith e banco", compound: true, pattern: "unilateral-joelho", media: "afundo",
+    steps: ["Barra do Smith no trapézio, peito do pé de trás apoiado no banco.", "Desça até a coxa da frente ficar paralela.", "Suba empurrando com a perna da frente."],
+    posture: ["Tronco ereto.", "Joelho da frente alinhado com o pé.", "Trave a barra nos ganchos ao terminar."],
+  },
+  {
+    id: "agachamento-unilateral-caixote", name: "Agachamento unilateral no caixote", group: "quadriceps", equipment: "Caixote", compound: true, pattern: "unilateral-joelho", media: "afundo",
+    steps: ["Fique de costas para um caixote alto, apoiado numa perna.", "Sente no caixote devagar com a outra perna à frente.", "Suba com a mesma perna."],
+    posture: ["Joelho alinhado com o pé.", "Braços à frente para equilibrar.", "Quanto mais baixo o caixote, mais difícil."],
+  },
+  {
+    id: "adutora-cabo", name: "Adução de quadril na polia", group: "quadriceps", equipment: "Polia baixa com tornozeleira", compound: false, pattern: "estender-joelho", media: "extensora",
+    steps: ["Prenda a tornozeleira na perna mais próxima da polia baixa.", "Traga a perna em direção à outra, cruzando um pouco à frente.", "Volte devagar e troque de lado."],
+    posture: ["Tronco ereto, segure na máquina.", "Movimento só do quadril.", "Sem impulso."],
+  },
+  // Posterior e glúteos — ampliação de 2026-11-30
+  {
+    id: "stiff-barra", name: "Stiff com barra", group: "posterior", equipment: "Barra", compound: true, pattern: "dobrar-quadril", media: "terra-romeno",
+    steps: ["Em pé com a barra na frente das coxas, joelhos quase estendidos.", "Desça a barra rente às pernas levando o quadril para trás.", "Suba contraindo glúteos e posteriores."],
+    posture: ["Coluna neutra.", "Barra colada nas pernas.", "Desça até onde as costas ficarem retas."],
+  },
+  {
+    id: "stiff-smith", name: "Stiff no Smith", group: "posterior", equipment: "Máquina Smith", compound: true, pattern: "dobrar-quadril", media: "terra-romeno",
+    steps: ["Segure a barra do Smith na frente das coxas.", "Desça levando o quadril para trás, joelhos quase estendidos.", "Suba contraindo os glúteos."],
+    posture: ["Coluna neutra.", "Desça até sentir alongar atrás das coxas.", "Trave a barra nos ganchos ao terminar."],
+  },
+  {
+    id: "terra-romeno-deficit", name: "Terra romeno com déficit", group: "posterior", equipment: "Barra e anilha ou step", compound: true, pattern: "dobrar-quadril", media: "terra-romeno", advanced: true,
+    steps: ["Fique em cima de uma anilha ou step baixo com a barra.", "Desça a barra rente às pernas levando o quadril para trás.", "Suba contraindo glúteos e posteriores."],
+    posture: ["Coluna neutra.", "Joelhos levemente flexionados.", "Mais amplitude que o terra romeno comum."],
+  },
+  {
+    id: "terra-deficit", name: "Levantamento terra com déficit", group: "posterior", equipment: "Barra e anilha", compound: true, pattern: "dobrar-quadril", media: "terra-romeno", advanced: true,
+    steps: ["Fique em cima de uma anilha com a barra sobre o meio dos pés.", "Segure a barra, peito para cima, e empurre o chão.", "Suba estendendo quadril e joelhos juntos.", "Desça controlando."],
+    posture: ["Coluna neutra do início ao fim.", "Barra colada nas pernas.", "Use menos carga que no terra comum."],
+  },
+  {
+    id: "rack-pull", name: "Levantamento terra parcial (rack pull)", group: "posterior", equipment: "Barra e rack", compound: true, pattern: "dobrar-quadril", media: "terra-romeno",
+    steps: ["Apoie a barra nos pinos do rack, na altura dos joelhos.", "Segure, peito para cima, e estenda o quadril.", "Volte a barra aos pinos controlando."],
+    posture: ["Coluna neutra.", "Ombros para trás no topo, sem jogar o tronco para trás.", "Barra colada nas coxas."],
+  },
+  {
+    id: "terra-polia", name: "Levantamento terra na polia", group: "posterior", equipment: "Polia baixa com barra", compound: true, pattern: "dobrar-quadril", media: "terra-romeno",
+    steps: ["De frente para a polia baixa, segure a barra com os joelhos dobrados.", "Suba estendendo quadril e joelhos.", "Desça controlando."],
+    posture: ["Coluna neutra.", "Tensão constante do cabo.", "Bom para aprender o movimento do terra."],
+  },
+  {
+    id: "bom-dia-elastico", name: "Bom-dia com elástico", group: "posterior", equipment: "Elástico", compound: true, pattern: "dobrar-quadril", media: "terra-romeno",
+    steps: ["Pise no elástico e passe a outra ponta atrás do pescoço.", "Incline o tronco à frente levando o quadril para trás.", "Volte contraindo glúteos e posteriores."],
+    posture: ["Coluna neutra.", "Joelhos levemente flexionados.", "Desça até sentir alongar atrás das coxas."],
+  },
+  {
+    id: "flexao-nordica", name: "Flexão nórdica", group: "posterior", equipment: "Peso corporal e apoio para os pés", compound: false, pattern: "flexionar-joelho", media: "flexora", advanced: true,
+    steps: ["Ajoelhe com os calcanhares presos por um parceiro ou apoio.", "Desça o corpo à frente o mais devagar possível.", "Amorteça com as mãos e volte empurrando de leve."],
+    posture: ["Quadril estendido, corpo reto dos joelhos à cabeça.", "Controle a descida.", "Comece com poucas repetições."],
+  },
+  {
+    id: "glute-ham", name: "Glute-ham raise no aparelho", group: "posterior", equipment: "Aparelho de glute-ham", compound: false, pattern: "flexionar-joelho", media: "flexora", advanced: true,
+    steps: ["Prenda os pés no aparelho com os joelhos na almofada.", "Desça o tronco até ficar paralelo ao chão.", "Suba dobrando os joelhos com os posteriores."],
+    posture: ["Coluna neutra.", "Movimento controlado.", "Mãos cruzadas no peito."],
+  },
+  {
+    id: "hiperextensao-reversa", name: "Hiperextensão reversa", group: "posterior", equipment: "Banco ou máquina", compound: false, pattern: "estender-quadril", media: "hip-thrust",
+    steps: ["Deite de bruços num banco alto com o quadril na borda.", "Eleve as pernas estendidas até a linha do corpo.", "Desça devagar."],
+    posture: ["Não suba acima da linha do corpo.", "Segure firme no banco.", "Contraia os glúteos no topo."],
+  },
+  {
+    id: "flexora-elastico", name: "Flexora sentado com elástico", group: "posterior", equipment: "Elástico", compound: false, pattern: "flexionar-joelho", media: "flexora",
+    steps: ["Sente com o elástico preso à frente e no tornozelo.", "Dobre o joelho puxando o calcanhar para baixo do assento.", "Volte devagar."],
+    posture: ["Tronco ereto.", "Movimento só do joelho.", "Bom para treinar em casa."],
+  },
+  {
+    id: "flexao-joelhos-deslizando", name: "Flexão de joelhos deslizando", group: "posterior", equipment: "Peso corporal e disco deslizante", compound: false, pattern: "flexionar-joelho", media: "flexora",
+    steps: ["Deite de barriga para cima com os calcanhares sobre um disco ou toalha.", "Eleve o quadril.", "Puxe os calcanhares em direção ao glúteo e estenda de novo."],
+    posture: ["Quadril no alto o tempo todo.", "Movimento lento.", "Piso liso ajuda."],
+  },
+  {
+    id: "ponte-unilateral", name: "Ponte de glúteo unilateral", group: "posterior", equipment: "Peso corporal", compound: false, pattern: "estender-quadril", media: "hip-thrust",
+    steps: ["Deite de barriga para cima com um joelho dobrado e a outra perna estendida.", "Eleve o quadril empurrando com o calcanhar.", "Desça devagar e troque de lado ao terminar."],
+    posture: ["Quadril nivelado, sem cair para um lado.", "Contraia o glúteo no topo.", "Costelas para baixo."],
+  },
+  {
+    id: "ponte-barra", name: "Ponte de glúteo com barra", group: "posterior", equipment: "Barra", compound: true, pattern: "estender-quadril", media: "hip-thrust",
+    steps: ["Deite no chão com a barra sobre o quadril.", "Eleve o quadril empurrando com os calcanhares.", "Desça controlando."],
+    posture: ["Use uma espuma na barra.", "Contraia os glúteos no topo, sem arquear a lombar.", "Queixo levemente para dentro."],
+  },
+  {
+    id: "ponte-bola", name: "Ponte de quadril na bola suíça", group: "posterior", equipment: "Bola suíça", compound: false, pattern: "estender-quadril", media: "hip-thrust",
+    steps: ["Apoie a parte alta das costas na bola, pés no chão.", "Desça o quadril.", "Eleve até o corpo ficar reto dos joelhos aos ombros."],
+    posture: ["Joelhos a 90° no topo.", "Contraia os glúteos.", "Movimento controlado."],
+  },
+  {
+    id: "coice-quatro-apoios", name: "Coice de glúteo em quatro apoios", group: "posterior", equipment: "Peso corporal ou tornozeleira", compound: false, pattern: "estender-quadril", media: "hip-thrust",
+    steps: ["Em quatro apoios, mãos abaixo dos ombros.", "Leve uma perna para trás e para cima, joelho dobrado.", "Volte devagar e troque de lado ao terminar."],
+    posture: ["Costas retas, sem arquear a lombar.", "Movimento só do quadril.", "Contraia o glúteo no topo."],
+  },
+  {
+    id: "caminhada-lateral-elastico", name: "Caminhada lateral com elástico (monster walk)", group: "posterior", equipment: "Elástico", compound: false, pattern: "estender-quadril", media: "hip-thrust",
+    steps: ["Coloque o elástico nos tornozelos ou acima dos joelhos.", "Semiagache.", "Dê passos laterais mantendo o elástico esticado e volte."],
+    posture: ["Joelhos para fora.", "Tronco firme.", "Bom aquecimento para os glúteos."],
+  },
+  {
+    id: "hiperextensao-bola", name: "Hiperextensão na bola suíça", group: "posterior", equipment: "Bola suíça", compound: false, pattern: "dobrar-quadril", media: "terra-romeno",
+    steps: ["Deite de bruços sobre a bola com os pés apoiados numa parede.", "Desça o tronco curvando sobre a bola.", "Suba até o corpo ficar reto."],
+    posture: ["Não suba além da linha do corpo.", "Mãos no peito ou atrás da cabeça.", "Movimento lento."],
+  },
+  // Ombros — ampliação de 2026-11-30
+  {
+    id: "desenvolvimento-em-pe-halteres", name: "Desenvolvimento em pé com halteres", group: "ombros", equipment: "Halteres", compound: true, pattern: "empurrar-vertical", media: "desenvolvimento",
+    steps: ["Em pé, halteres na altura dos ombros.", "Empurre para cima até estender os braços.", "Desça controlando."],
+    posture: ["Abdômen e glúteos firmes.", "Sem arquear a lombar.", "Cotovelos um pouco à frente do corpo."],
+  },
+  {
+    id: "desenvolvimento-neutro", name: "Desenvolvimento com halteres pegada neutra", group: "ombros", equipment: "Halteres", compound: true, pattern: "empurrar-vertical", media: "desenvolvimento",
+    steps: ["Em pé, halteres na altura dos ombros com as palmas uma para a outra.", "Empurre para cima.", "Desça controlando."],
+    posture: ["Cotovelos à frente do corpo.", "Tronco firme.", "Confortável para quem sente o ombro."],
+  },
+  {
+    id: "desenvolvimento-alternado", name: "Desenvolvimento alternado em pé", group: "ombros", equipment: "Halteres", compound: true, pattern: "empurrar-vertical", media: "desenvolvimento",
+    steps: ["Em pé, halteres na altura dos ombros.", "Empurre um halter para cima e desça.", "Alterne os braços."],
+    posture: ["Tronco sem inclinar para o lado.", "Abdômen firme.", "Controle a descida."],
+  },
+  {
+    id: "desenvolvimento-articulado", name: "Desenvolvimento articulado (hammer)", group: "ombros", equipment: "Máquina", compound: true, pattern: "empurrar-vertical", media: "desenvolvimento",
+    steps: ["Ajuste o banco para as alças ficarem na altura dos ombros.", "Empurre para cima até quase estender os braços.", "Volte devagar."],
+    posture: ["Costas apoiadas.", "Não trave os cotovelos.", "Ombros longe das orelhas."],
+  },
+  {
+    id: "desenvolvimento-polia", name: "Desenvolvimento sentado na polia", group: "ombros", equipment: "Polias baixas e banco", compound: true, pattern: "empurrar-vertical", media: "desenvolvimento",
+    steps: ["Sente num banco entre duas polias baixas, alças na altura dos ombros.", "Empurre para cima aproximando as mãos.", "Volte devagar."],
+    posture: ["Costas apoiadas.", "Tensão constante dos cabos.", "Sem arquear a lombar."],
+  },
+  {
+    id: "desenvolvimento-kettlebell", name: "Desenvolvimento com kettlebells", group: "ombros", equipment: "Kettlebells", compound: true, pattern: "empurrar-vertical", media: "desenvolvimento",
+    steps: ["Em pé, kettlebells apoiados nos antebraços, na altura dos ombros.", "Empurre para cima até estender os braços.", "Desça controlando."],
+    posture: ["Punhos retos.", "Abdômen e glúteos firmes.", "Sem arquear a lombar."],
+  },
+  {
+    id: "push-press", name: "Desenvolvimento com impulso (push press)", group: "ombros", equipment: "Barra e rack", compound: true, pattern: "empurrar-vertical", media: "desenvolvimento", advanced: true,
+    steps: ["Barra apoiada nos ombros, pés na largura do quadril.", "Dobre levemente os joelhos e estenda com força.", "Use esse impulso para empurrar a barra acima da cabeça.", "Desça a barra aos ombros."],
+    posture: ["Tronco reto na dobra dos joelhos.", "Cabeça passa para a frente da barra no topo.", "Permite mais carga que o desenvolvimento comum."],
+  },
+  {
+    id: "desenvolvimento-elastico", name: "Desenvolvimento com elástico", group: "ombros", equipment: "Elástico", compound: true, pattern: "empurrar-vertical", media: "desenvolvimento",
+    steps: ["Pise no elástico e segure as pontas na altura dos ombros.", "Empurre para cima até estender os braços.", "Desça devagar."],
+    posture: ["Tronco firme.", "Sem arquear a lombar.", "Bom para treinar em casa."],
+  },
+  {
+    id: "flexao-parada-mao", name: "Flexão em parada de mão", group: "ombros", equipment: "Peso corporal e parede", compound: true, pattern: "empurrar-vertical", media: "desenvolvimento", advanced: true,
+    steps: ["Fique de cabeça para baixo com os pés apoiados na parede.", "Desça a cabeça até perto do chão.", "Empurre de volta estendendo os braços."],
+    posture: ["Abdômen e glúteos firmes.", "Mãos um pouco além dos ombros.", "Só quando dominar a parada de mão."],
+  },
+  {
+    id: "cuban-press", name: "Cuban press", group: "ombros", equipment: "Halteres", compound: false, pattern: "abrir-ombro-posterior", media: "face-pull",
+    steps: ["Em pé, faça uma remada alta até os cotovelos na altura dos ombros.", "Gire os braços para cima até as mãos ficarem acima dos cotovelos.", "Empurre acima da cabeça e volte fazendo o caminho inverso."],
+    posture: ["Carga bem leve.", "Movimento lento.", "Bom para o manguito rotador."],
+  },
+  {
+    id: "elevacao-lateral-unilateral", name: "Elevação lateral unilateral", group: "ombros", equipment: "Halter", compound: false, pattern: "abduzir-ombro", media: "elevacao-lateral",
+    steps: ["Em pé, segure um apoio com uma mão e o halter com a outra.", "Eleve o braço ao lado até a altura do ombro.", "Desça devagar e troque de lado."],
+    posture: ["Cotovelo levemente flexionado.", "Sem balançar o tronco.", "Não suba acima do ombro."],
+  },
+  {
+    id: "elevacao-lateral-elastico", name: "Elevação lateral com elástico", group: "ombros", equipment: "Elástico", compound: false, pattern: "abduzir-ombro", media: "elevacao-lateral",
+    steps: ["Pise no elástico e segure as pontas ao lado do corpo.", "Eleve os braços ao lado até a altura dos ombros.", "Desça devagar."],
+    posture: ["Cotovelos levemente flexionados.", "Ombros longe das orelhas.", "Bom para treinar em casa."],
+  },
+  {
+    id: "elevacao-lateral-deitado", name: "Elevação lateral deitado de lado", group: "ombros", equipment: "Halter e banco", compound: false, pattern: "abduzir-ombro", media: "elevacao-lateral",
+    steps: ["Deite de lado num banco com o halter na mão de cima.", "Eleve o braço até ficar vertical.", "Desça devagar e troque de lado."],
+    posture: ["Cotovelo levemente flexionado.", "Carga leve.", "Movimento controlado."],
+  },
+  {
+    id: "elevacao-lateral-frontal", name: "Elevação lateral e frontal combinadas", group: "ombros", equipment: "Halteres", compound: false, pattern: "abduzir-ombro", media: "elevacao-lateral",
+    steps: ["Em pé, faça uma elevação lateral até a altura dos ombros.", "Leve os braços à frente, ainda na altura dos ombros.", "Desça e inverta o caminho na próxima."],
+    posture: ["Carga leve.", "Tronco parado.", "Cotovelos levemente flexionados."],
+  },
+  {
+    id: "elevacao-frontal-barra", name: "Elevação frontal com barra", group: "ombros", equipment: "Barra ou barra W", compound: false, pattern: "abduzir-ombro", media: "elevacao-lateral",
+    steps: ["Em pé, segure a barra na frente das coxas.", "Eleve a barra à frente até a altura dos olhos.", "Desça devagar."],
+    posture: ["Tronco parado, sem jogar o corpo.", "Cotovelos levemente flexionados.", "Abdômen firme."],
+  },
+  {
+    id: "elevacao-frontal-inclinada", name: "Elevação frontal no banco inclinado", group: "ombros", equipment: "Halteres e banco", compound: false, pattern: "abduzir-ombro", media: "elevacao-lateral",
+    steps: ["Deite de costas num banco inclinado a 45°, halteres ao lado do corpo.", "Eleve os braços à frente até a altura dos ombros.", "Desça devagar."],
+    posture: ["Costas apoiadas.", "Cotovelos levemente flexionados.", "Sem impulso."],
+  },
+  {
+    id: "crucifixo-inverso-apoiado", name: "Crucifixo inverso com a testa apoiada", group: "ombros", equipment: "Halteres e banco", compound: false, pattern: "abrir-ombro-posterior", media: "face-pull",
+    steps: ["Incline o tronco e apoie a testa num banco alto.", "Com os halteres pendurados, abra os braços ao lado.", "Desça devagar."],
+    posture: ["Cotovelos levemente flexionados.", "Apoio da cabeça tira o balanço.", "Esprema o fundo dos ombros no topo."],
+  },
+  {
+    id: "crucifixo-inverso-deitado", name: "Crucifixo inverso deitado no banco inclinado", group: "ombros", equipment: "Halteres e banco", compound: false, pattern: "abrir-ombro-posterior", media: "face-pull",
+    steps: ["Deite de bruços num banco inclinado com os halteres pendurados.", "Abra os braços ao lado até a linha dos ombros.", "Desça devagar."],
+    posture: ["Peito apoiado no banco.", "Carga leve.", "Ombros longe das orelhas."],
+  },
+  {
+    id: "abertura-elastico", name: "Abertura com elástico (band pull-apart)", group: "ombros", equipment: "Elástico", compound: false, pattern: "abrir-ombro-posterior", media: "face-pull",
+    steps: ["Segure o elástico à frente, braços estendidos na altura dos ombros.", "Abra os braços esticando o elástico até o peito.", "Volte devagar."],
+    posture: ["Braços estendidos.", "Escápulas juntas no fim.", "Ótimo aquecimento para supino e desenvolvimento."],
+  },
+  {
+    id: "elevacao-posterior-polia", name: "Elevação posterior curvado na polia", group: "ombros", equipment: "Polia baixa com alça", compound: false, pattern: "abrir-ombro-posterior", media: "face-pull",
+    steps: ["Incline o tronco de lado para a polia baixa, alça na mão de fora.", "Abra o braço ao lado e para cima.", "Volte devagar e troque de lado."],
+    posture: ["Costas retas.", "Cotovelo levemente flexionado.", "Tronco parado."],
+  },
+  {
+    id: "remada-posterior-barra", name: "Remada para posterior de ombro com barra", group: "ombros", equipment: "Barra", compound: false, pattern: "abrir-ombro-posterior", media: "face-pull",
+    steps: ["Incline o tronco à frente segurando a barra com pegada aberta.", "Puxe a barra até a parte alta do peito, cotovelos bem abertos.", "Desça devagar."],
+    posture: ["Coluna neutra.", "Cotovelos na linha dos ombros.", "Carga menor que na remada comum."],
+  },
+  {
+    id: "rotacao-externa-halter", name: "Rotação externa com halter", group: "ombros", equipment: "Halter e banco", compound: false, pattern: "abrir-ombro-posterior", media: "face-pull",
+    steps: ["Deite de lado com o cotovelo de cima a 90°, colado no corpo.", "Gire o antebraço para cima.", "Volte devagar e troque de lado."],
+    posture: ["Cotovelo sempre colado.", "Carga bem leve.", "Movimento lento."],
+  },
+  {
+    id: "rotacao-externa-elastico", name: "Rotação externa com elástico", group: "ombros", equipment: "Elástico", compound: false, pattern: "abrir-ombro-posterior", media: "face-pull",
+    steps: ["Prenda o elástico na altura do cotovelo.", "Com o cotovelo colado no corpo a 90°, gire o antebraço para fora.", "Volte devagar e troque de lado."],
+    posture: ["Cotovelo parado.", "Ombro baixo.", "Bom aquecimento e prevenção."],
+  },
+  {
+    id: "rotacao-interna-cabo", name: "Rotação interna na polia", group: "ombros", equipment: "Polia média com alça", compound: false, pattern: "abrir-ombro-posterior", media: "face-pull",
+    steps: ["Fique de lado para a polia com o cotovelo colado no corpo a 90°.", "Gire o antebraço para dentro, em direção à barriga.", "Volte devagar e troque de lado."],
+    posture: ["Cotovelo parado.", "Carga leve.", "Movimento lento."],
+  },
+  // Bíceps — ampliação de 2026-11-30
+  {
+    id: "rosca-simultanea", name: "Rosca simultânea com halteres", group: "biceps", equipment: "Halteres", compound: false, pattern: "flexionar-cotovelo", media: "rosca-direta",
+    steps: ["Em pé, halteres ao lado do corpo com as palmas para a frente.", "Suba os dois halteres juntos.", "Desça devagar."],
+    posture: ["Cotovelos parados ao lado do corpo.", "Sem balançar o tronco.", "Estenda os braços embaixo."],
+  },
+  {
+    id: "rosca-martelo-alternada", name: "Rosca martelo alternada", group: "biceps", equipment: "Halteres", compound: false, pattern: "flexionar-cotovelo", media: "rosca-martelo",
+    steps: ["Em pé, halteres ao lado do corpo com as palmas para dentro.", "Suba um halter mantendo a pegada neutra.", "Desça e alterne."],
+    posture: ["Cotovelos colados no corpo.", "Punhos retos.", "Sem impulso."],
+  },
+  {
+    id: "rosca-inclinada-alternada", name: "Rosca alternada no banco inclinado", group: "biceps", equipment: "Halteres e banco", compound: false, pattern: "flexionar-cotovelo", media: "rosca-direta",
+    steps: ["Sente num banco inclinado a 45° com os braços pendurados.", "Suba um halter girando a palma para cima.", "Desça devagar e alterne."],
+    posture: ["Cotovelos apontados para o chão.", "Costas apoiadas.", "Alongue bem embaixo."],
+  },
+  {
+    id: "rosca-sentado", name: "Rosca sentado com halteres", group: "biceps", equipment: "Halteres e banco", compound: false, pattern: "flexionar-cotovelo", media: "rosca-direta",
+    steps: ["Sente na ponta de um banco com os halteres ao lado do corpo.", "Suba os halteres girando as palmas para cima.", "Desça devagar."],
+    posture: ["Costas eretas.", "Cotovelos parados.", "Sentado, fica mais difícil roubar."],
+  },
+  {
+    id: "rosca-barra-fechada", name: "Rosca direta pegada fechada", group: "biceps", equipment: "Barra", compound: false, pattern: "flexionar-cotovelo", media: "rosca-direta",
+    steps: ["Em pé, segure a barra com as mãos mais juntas que os ombros.", "Suba a barra dobrando os cotovelos.", "Desça devagar."],
+    posture: ["Cotovelos ao lado do corpo.", "Sem balançar.", "Foco maior na parte externa do bíceps."],
+  },
+  {
+    id: "rosca-barra-aberta", name: "Rosca direta pegada aberta", group: "biceps", equipment: "Barra", compound: false, pattern: "flexionar-cotovelo", media: "rosca-direta",
+    steps: ["Em pé, segure a barra com as mãos além da largura dos ombros.", "Suba a barra dobrando os cotovelos.", "Desça devagar."],
+    posture: ["Cotovelos ao lado do corpo.", "Sem balançar.", "Foco maior na parte interna do bíceps."],
+  },
+  {
+    id: "rosca-barra-w-fechada", name: "Rosca com barra W pegada fechada", group: "biceps", equipment: "Barra W", compound: false, pattern: "flexionar-cotovelo", media: "rosca-direta",
+    steps: ["Em pé, segure a barra W na curva interna.", "Suba a barra dobrando os cotovelos.", "Desça devagar."],
+    posture: ["Cotovelos parados.", "Punhos retos.", "Sem jogar o quadril."],
+  },
+  {
+    id: "rosca-scott-polia", name: "Rosca Scott na polia", group: "biceps", equipment: "Polia baixa e banco Scott", compound: false, pattern: "flexionar-cotovelo", media: "rosca-direta",
+    steps: ["Coloque o banco Scott de frente para a polia baixa.", "Com os braços apoiados, suba a barra dobrando os cotovelos.", "Desça devagar até quase estender."],
+    posture: ["Braços inteiros no apoio.", "Tensão constante do cabo.", "Não estenda de uma vez embaixo."],
+  },
+  {
+    id: "rosca-scott-martelo", name: "Rosca Scott martelo", group: "biceps", equipment: "Halteres e banco Scott", compound: false, pattern: "flexionar-cotovelo", media: "rosca-martelo",
+    steps: ["Apoie os braços no banco Scott com os halteres em pegada neutra.", "Suba dobrando os cotovelos.", "Desça devagar."],
+    posture: ["Braços inteiros no apoio.", "Punhos retos.", "Controle a descida."],
+  },
+  {
+    id: "rosca-scott-halteres", name: "Rosca Scott com dois halteres", group: "biceps", equipment: "Halteres e banco Scott", compound: false, pattern: "flexionar-cotovelo", media: "rosca-direta",
+    steps: ["Apoie os dois braços no banco Scott, palmas para cima.", "Suba os halteres juntos.", "Desça devagar."],
+    posture: ["Braços inteiros no apoio.", "Sem levantar os cotovelos.", "Controle a descida."],
+  },
+  {
+    id: "rosca-maquina", name: "Rosca na máquina", group: "biceps", equipment: "Máquina", compound: false, pattern: "flexionar-cotovelo", media: "rosca-direta",
+    steps: ["Ajuste o banco para os cotovelos ficarem alinhados com o eixo da máquina.", "Suba as alças dobrando os cotovelos.", "Volte devagar."],
+    posture: ["Braços apoiados.", "Sem tirar o quadril do banco.", "Não deixe o peso bater."],
+  },
+  {
+    id: "rosca-concentrada-em-pe", name: "Rosca concentrada em pé", group: "biceps", equipment: "Halter", compound: false, pattern: "flexionar-cotovelo", media: "rosca-direta",
+    steps: ["Incline o tronco à frente com o braço pendurado.", "Suba o halter em direção ao peito.", "Desça devagar e troque de lado."],
+    posture: ["Braço parado, só o cotovelo dobra.", "Mão livre no joelho.", "Contraia no topo."],
+  },
+  {
+    id: "rosca-prona-inclinada", name: "Rosca de bruços no banco inclinado", group: "biceps", equipment: "Halteres e banco", compound: false, pattern: "flexionar-cotovelo", media: "rosca-direta",
+    steps: ["Deite de bruços num banco inclinado com os braços pendurados.", "Suba os halteres dobrando os cotovelos.", "Desça devagar."],
+    posture: ["Cotovelos parados, apontados para o chão.", "Peito apoiado.", "Sem impulso."],
+  },
+  {
+    id: "rosca-deitado-polia", name: "Rosca deitado na polia", group: "biceps", equipment: "Polia baixa com barra", compound: false, pattern: "flexionar-cotovelo", media: "rosca-direta",
+    steps: ["Deite no chão com os pés para a polia baixa, segurando a barra.", "Suba a barra até perto do peito dobrando os cotovelos.", "Volte devagar."],
+    posture: ["Cotovelos colados no chão ao lado do corpo.", "Tensão constante do cabo.", "Cabeça apoiada."],
+  },
+  // Tríceps — ampliação de 2026-11-30
+  {
+    id: "triceps-testa-polia", name: "Tríceps testa na polia", group: "triceps", equipment: "Polia baixa com barra e banco", compound: false, pattern: "estender-cotovelo", media: "triceps-frances",
+    steps: ["Deite no banco com a cabeça para a polia baixa, segurando a barra acima do peito.", "Dobre os cotovelos levando a barra para a testa.", "Estenda os braços de volta."],
+    posture: ["Cotovelos apontados para cima, sem abrir.", "Tensão constante do cabo.", "Movimento só do cotovelo."],
+  },
+  {
+    id: "triceps-inclinado-polia", name: "Tríceps no banco inclinado na polia", group: "triceps", equipment: "Polia baixa com corda e banco", compound: false, pattern: "estender-cotovelo", media: "triceps-frances",
+    steps: ["Deite num banco inclinado de costas para a polia, segurando a corda atrás da cabeça.", "Estenda os braços para cima e à frente.", "Volte devagar."],
+    posture: ["Cotovelos parados.", "Costas apoiadas.", "Alongue bem atrás da cabeça."],
+  },
+  {
+    id: "triceps-frances-unilateral", name: "Tríceps francês unilateral com halter", group: "triceps", equipment: "Halter", compound: false, pattern: "estender-cotovelo", media: "triceps-frances",
+    steps: ["Em pé, segure o halter acima da cabeça com um braço.", "Dobre o cotovelo descendo o halter atrás da cabeça.", "Estenda de volta e troque de lado."],
+    posture: ["Cotovelo apontado para cima, perto da cabeça.", "Abdômen firme.", "Carga moderada."],
+  },
+  {
+    id: "triceps-frances-em-pe", name: "Tríceps francês em pé com halter", group: "triceps", equipment: "Halter", compound: false, pattern: "estender-cotovelo", media: "triceps-frances",
+    steps: ["Em pé, segure um halter com as duas mãos acima da cabeça.", "Desça o halter atrás da cabeça dobrando os cotovelos.", "Estenda de volta."],
+    posture: ["Cotovelos apontados para cima.", "Sem arquear a lombar.", "Abdômen firme."],
+  },
+  {
+    id: "triceps-testa-declinado", name: "Tríceps testa no banco declinado", group: "triceps", equipment: "Barra W e banco declinado", compound: false, pattern: "estender-cotovelo", media: "triceps-frances",
+    steps: ["Deite no banco declinado com a barra W acima do peito.", "Dobre os cotovelos levando a barra à testa.", "Estenda os braços de volta."],
+    posture: ["Cotovelos parados, sem abrir.", "Controle a descida.", "Pernas presas no apoio."],
+  },
+  {
+    id: "triceps-testa-inclinado", name: "Tríceps testa no banco inclinado", group: "triceps", equipment: "Barra W e banco inclinado", compound: false, pattern: "estender-cotovelo", media: "triceps-frances",
+    steps: ["Deite no banco inclinado com a barra acima da cabeça.", "Dobre os cotovelos levando a barra para trás da cabeça.", "Estenda os braços de volta."],
+    posture: ["Cotovelos apontados para cima.", "Costas apoiadas.", "Carga moderada."],
+  },
+  {
+    id: "jm-press", name: "JM press", group: "triceps", equipment: "Barra e banco", compound: true, pattern: "estender-cotovelo", media: "triceps-frances", advanced: true,
+    steps: ["Deite no banco com a barra acima do peito, pegada fechada.", "Desça a barra em direção ao queixo dobrando os cotovelos à frente.", "Empurre de volta estendendo os braços."],
+    posture: ["Meio caminho entre supino fechado e tríceps testa.", "Cotovelos apontados para os pés.", "Carga moderada."],
+  },
+  {
+    id: "tate-press", name: "Tate press", group: "triceps", equipment: "Halteres e banco", compound: false, pattern: "estender-cotovelo", media: "triceps-frances",
+    steps: ["Deite no banco com os halteres acima do peito, palmas para os pés.", "Dobre os cotovelos para fora, encostando os halteres no peito.", "Estenda os braços de volta."],
+    posture: ["Cotovelos abertos para os lados.", "Carga leve.", "Movimento controlado."],
+  },
+  {
+    id: "supino-fechado-halteres", name: "Supino fechado com halteres", group: "triceps", equipment: "Halteres e banco", compound: true, pattern: "estender-cotovelo", media: "triceps-frances",
+    steps: ["Deite no banco com os halteres encostados um no outro sobre o peito.", "Empurre para cima mantendo os halteres juntos.", "Desça devagar."],
+    posture: ["Cotovelos junto ao corpo.", "Halteres sempre encostados.", "Escápulas juntas."],
+  },
+  {
+    id: "supino-fechado-barra-w", name: "Supino fechado com barra W", group: "triceps", equipment: "Barra W e banco", compound: true, pattern: "estender-cotovelo", media: "triceps-frances",
+    steps: ["Deite no banco segurando a barra W na curva interna.", "Desça até a parte baixa do peito.", "Empurre de volta."],
+    posture: ["Cotovelos junto ao corpo.", "Punhos retos.", "Escápulas juntas."],
+  },
+  {
+    id: "triceps-coice-bilateral", name: "Tríceps coice com dois halteres", group: "triceps", equipment: "Halteres", compound: false, pattern: "estender-cotovelo", media: "triceps-corda",
+    steps: ["Incline o tronco à frente com os cotovelos dobrados junto ao corpo.", "Estenda os dois braços para trás.", "Volte devagar."],
+    posture: ["Braços paralelos ao tronco.", "Só o cotovelo se mexe.", "Costas retas."],
+  },
+  {
+    id: "mergulho-banco-carga", name: "Mergulho no banco com carga", group: "triceps", equipment: "Bancos e anilha", compound: true, pattern: "estender-cotovelo", media: "triceps-corda", advanced: true,
+    steps: ["Apoie as mãos num banco e os pés em outro, com uma anilha no colo.", "Desça dobrando os cotovelos até 90°.", "Empurre de volta."],
+    posture: ["Costas perto do banco.", "Ombros longe das orelhas.", "Não desça além de 90°."],
+  },
+  {
+    id: "mergulho-argolas", name: "Mergulho nas argolas", group: "triceps", equipment: "Argolas", compound: true, pattern: "estender-cotovelo", media: "triceps-corda", advanced: true,
+    steps: ["Suba nas argolas com os braços estendidos.", "Desça dobrando os cotovelos até 90°.", "Empurre de volta, argolas junto ao corpo."],
+    posture: ["Argolas firmes, sem abrir.", "Tronco levemente à frente.", "Só depois de dominar as paralelas."],
+  },
+  {
+    id: "flexao-fechada-inclinada", name: "Flexão fechada inclinada", group: "triceps", equipment: "Peso corporal e banco", compound: true, pattern: "estender-cotovelo", media: "flexao",
+    steps: ["Apoie as mãos juntas na borda de um banco.", "Desça o peito até perto das mãos, cotovelos junto ao corpo.", "Empurre de volta."],
+    posture: ["Corpo reto da cabeça aos calcanhares.", "Cotovelos para trás.", "Mais fácil que a flexão fechada no chão."],
+  },
+  // Abdômen — ampliação de 2026-11-30
+  {
+    id: "abdominal-completo", name: "Abdominal completo (sit-up)", group: "core", equipment: "Colchonete", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Deite com os joelhos dobrados e os pés presos.", "Suba o tronco até ficar perto dos joelhos.", "Desça devagar."],
+    posture: ["Mãos no peito ou ao lado da cabeça, sem puxar o pescoço.", "Expire ao subir.", "Controle a descida."],
+  },
+  {
+    id: "abdominal-declinado", name: "Abdominal no banco declinado", group: "core", equipment: "Banco declinado", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Deite no banco declinado com as pernas presas.", "Suba o tronco enrolando a coluna.", "Desça devagar."],
+    posture: ["Mãos no peito.", "Sem puxar o pescoço.", "Quanto mais inclinado, mais difícil."],
+  },
+  {
+    id: "abdominal-obliquo-declinado", name: "Abdominal oblíquo no banco declinado", group: "core", equipment: "Banco declinado", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Deite no banco declinado com as pernas presas.", "Suba girando o tronco, levando o ombro em direção ao joelho oposto.", "Desça e alterne os lados."],
+    posture: ["Gire o tronco, não só o cotovelo.", "Sem puxar o pescoço.", "Movimento controlado."],
+  },
+  {
+    id: "abdominal-reverso-declinado", name: "Abdominal reverso no banco declinado", group: "core", equipment: "Banco declinado", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Deite no banco declinado segurando o apoio atrás da cabeça.", "Traga os joelhos ao peito tirando o quadril do banco.", "Desça devagar."],
+    posture: ["O quadril sobe, não só as pernas.", "Sem impulso.", "Controle a descida."],
+  },
+  {
+    id: "abdominal-canivete", name: "Abdominal canivete (V-up)", group: "core", equipment: "Colchonete", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Deite com braços e pernas estendidos.", "Suba tronco e pernas juntos, tentando tocar os pés.", "Desça devagar."],
+    posture: ["Lombar no chão ao descer.", "Pernas estendidas.", "Se for difícil, dobre os joelhos."],
+  },
+  {
+    id: "abdominal-cruzado", name: "Abdominal cruzado", group: "core", equipment: "Colchonete", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Deite com os joelhos dobrados e as mãos ao lado da cabeça.", "Suba levando o cotovelo em direção ao joelho oposto.", "Desça e alterne."],
+    posture: ["Sem puxar o pescoço.", "Gire o tronco.", "Expire ao subir."],
+  },
+  {
+    id: "abdominal-bola", name: "Abdominal na bola suíça", group: "core", equipment: "Bola suíça", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Sente na bola e deslize até a lombar ficar apoiada.", "Suba o tronco enrolando a coluna.", "Desça até alongar sobre a bola."],
+    posture: ["Pés firmes no chão.", "Sem puxar o pescoço.", "Mais amplitude que no chão."],
+  },
+  {
+    id: "puxada-joelhos-bola", name: "Joelhos ao peito na bola suíça", group: "core", equipment: "Bola suíça", compound: false, pattern: "estabilizar-core", media: "prancha",
+    steps: ["Fique em prancha alta com as canelas sobre a bola.", "Puxe os joelhos ao peito rolando a bola.", "Estenda as pernas de volta."],
+    posture: ["Mãos abaixo dos ombros.", "Quadril sem cair.", "Movimento lento."],
+  },
+  {
+    id: "toque-calcanhar", name: "Toque no calcanhar", group: "core", equipment: "Colchonete", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Deite com os joelhos dobrados e tire os ombros do chão.", "Incline o tronco de lado para tocar um calcanhar.", "Alterne os lados."],
+    posture: ["Ombros fora do chão o tempo todo.", "Movimento lateral, curto.", "Pescoço relaxado."],
+  },
+  {
+    id: "abdominal-carga", name: "Abdominal com carga", group: "core", equipment: "Colchonete e anilha ou medicine ball", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Deite com os joelhos dobrados, segurando o peso no peito.", "Suba os ombros enrolando a coluna.", "Desça devagar."],
+    posture: ["Lombar no chão.", "Sem puxar o pescoço.", "Expire ao subir."],
+  },
+  {
+    id: "abdominal-polia-em-pe", name: "Abdominal em pé na polia", group: "core", equipment: "Polia alta com corda", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["De costas para a polia alta, segure a corda ao lado da cabeça.", "Enrole o tronco para baixo contraindo o abdômen.", "Volte devagar."],
+    posture: ["Quadril parado.", "O movimento vem do abdômen, não dos braços.", "Expire ao descer."],
+  },
+  {
+    id: "elevacao-joelhos-paralelas", name: "Elevação de joelhos nas paralelas", group: "core", equipment: "Barras paralelas", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Apoie os antebraços nas paralelas com as pernas penduradas.", "Traga os joelhos ao peito.", "Desça devagar."],
+    posture: ["Sem balançar.", "Enrole o quadril no topo.", "Ombros longe das orelhas."],
+  },
+  {
+    id: "elevacao-quadril-deitado", name: "Elevação de quadril deitado", group: "core", equipment: "Colchonete", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Deite com os joelhos dobrados e os pés no ar.", "Tire o quadril do chão trazendo os joelhos ao peito.", "Desça devagar."],
+    posture: ["Braços no chão ao lado do corpo.", "Sem impulso.", "Expire ao subir."],
+  },
+  {
+    id: "batida-pernas", name: "Batida de pernas (flutter kicks)", group: "core", equipment: "Colchonete", compound: false, pattern: "estabilizar-core", media: "prancha",
+    steps: ["Deite com as pernas estendidas um pouco acima do chão.", "Bata as pernas para cima e para baixo, alternando.", "Mantenha pelo tempo da série."],
+    posture: ["Lombar colada no chão.", "Mãos sob o glúteo se precisar.", "Pernas estendidas."],
+  },
+  {
+    id: "joelhos-peito-banco", name: "Joelhos ao peito no banco", group: "core", equipment: "Banco", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Deite no banco segurando atrás da cabeça, pernas estendidas.", "Traga os joelhos ao peito.", "Estenda as pernas de volta sem tocar o banco."],
+    posture: ["Lombar apoiada.", "Movimento controlado.", "Expire ao trazer os joelhos."],
+  },
+  {
+    id: "rollout-barra", name: "Rollout com barra", group: "core", equipment: "Barra e anilhas", compound: false, pattern: "estabilizar-core", media: "prancha", advanced: true,
+    steps: ["Ajoelhe segurando a barra com anilhas redondas no chão.", "Role a barra à frente estendendo o corpo.", "Volte puxando com o abdômen."],
+    posture: ["Costas retas, sem afundar a lombar.", "Vá só até onde controlar.", "Glúteos contraídos."],
+  },
+  {
+    id: "lenhador-polia", name: "Lenhador na polia (wood chop)", group: "core", equipment: "Polia com alça", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["De lado para a polia alta, segure a alça com as duas mãos.", "Puxe na diagonal até o quadril oposto girando o tronco.", "Volte devagar e troque de lado."],
+    posture: ["Braços quase estendidos.", "Gire o tronco e os pés acompanham.", "Abdômen firme."],
+  },
+  {
+    id: "pallof-rotacao", name: "Pallof press com rotação", group: "core", equipment: "Polia", compound: false, pattern: "estabilizar-core", media: "abdominal-polia",
+    steps: ["De lado para a polia, segure a alça no peito.", "Estenda os braços à frente e gire o tronco para longe da polia.", "Volte ao centro e traga as mãos ao peito."],
+    posture: ["Quadril parado.", "Abdômen firme.", "Movimento lento."],
+  },
+  {
+    id: "flexao-lateral-halter", name: "Flexão lateral com halter", group: "core", equipment: "Halter", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Em pé, halter numa mão ao lado do corpo.", "Incline o tronco para o lado do halter.", "Volte contraindo o lado oposto e troque de lado."],
+    posture: ["Tronco não vai para a frente.", "Movimento só para o lado.", "Carga moderada."],
+  },
+  {
+    id: "moinho-kettlebell", name: "Moinho com kettlebell (windmill)", group: "core", equipment: "Kettlebell", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia", advanced: true,
+    steps: ["Em pé, kettlebell acima da cabeça numa mão.", "Leve o quadril para o lado e desça a outra mão até o pé.", "Volte olhando para o kettlebell e troque de lado."],
+    posture: ["Braço de cima sempre estendido.", "Pernas quase estendidas.", "Comece leve."],
+  },
+  {
+    id: "rotacao-landmine", name: "Rotação na landmine", group: "core", equipment: "Barra no landmine", compound: false, pattern: "flexionar-tronco", media: "abdominal-polia",
+    steps: ["Segure a ponta da barra à frente do peito com os braços estendidos.", "Leve a barra em arco até o lado do quadril.", "Passe pelo centro até o outro lado."],
+    posture: ["Braços estendidos.", "Quadril gira junto, pés firmes.", "Movimento controlado."],
+  },
+  // Panturrilha — ampliação de 2026-11-30
+  {
+    id: "panturrilha-barra", name: "Panturrilha em pé com barra", group: "panturrilha", equipment: "Barra e step", compound: false, pattern: "flexionar-plantar", media: "leg-press",
+    steps: ["Com a barra no trapézio, apoie a ponta dos pés num step.", "Suba na ponta dos pés o máximo possível.", "Desça até alongar a panturrilha."],
+    posture: ["Joelhos estendidos sem travar.", "Pausa de 1 segundo no topo.", "Tronco ereto."],
+  },
+  {
+    id: "panturrilha-sentado-barra", name: "Panturrilha sentado com barra", group: "panturrilha", equipment: "Barra, banco e step", compound: false, pattern: "flexionar-plantar", media: "leg-press",
+    steps: ["Sente com a ponta dos pés num step e a barra sobre os joelhos (com espuma).", "Suba os calcanhares o máximo possível.", "Desça até alongar."],
+    posture: ["Movimento só do tornozelo.", "Pausa no topo.", "Descida lenta."],
+  },
+  {
+    id: "panturrilha-calf-press", name: "Panturrilha na máquina (calf press)", group: "panturrilha", equipment: "Máquina", compound: false, pattern: "flexionar-plantar", media: "leg-press",
+    steps: ["Sente na máquina com a ponta dos pés na plataforma.", "Empurre a plataforma estendendo os tornozelos.", "Volte até alongar a panturrilha."],
+    posture: ["Joelhos estendidos sem travar.", "Amplitude completa.", "Pausa no topo."],
+  },
+  {
+    id: "panturrilha-burrinho", name: "Panturrilha burrinho", group: "panturrilha", equipment: "Máquina ou parceiro", compound: false, pattern: "flexionar-plantar", media: "leg-press",
+    steps: ["Incline o tronco à frente apoiado, ponta dos pés num step.", "Suba os calcanhares o máximo possível.", "Desça até alongar."],
+    posture: ["Costas retas.", "Joelhos estendidos.", "Alongamento maior da panturrilha."],
+  },
+  {
+    id: "panturrilha-sentado-unilateral", name: "Panturrilha sentado unilateral com halter", group: "panturrilha", equipment: "Halter, banco e step", compound: false, pattern: "flexionar-plantar", media: "leg-press",
+    steps: ["Sente com a ponta de um pé num step e o halter sobre o joelho.", "Suba o calcanhar o máximo possível.", "Desça devagar e troque de lado."],
+    posture: ["Movimento só do tornozelo.", "Pausa no topo.", "Segure o halter firme."],
+  },
+  {
+    id: "panturrilha-elastico", name: "Panturrilha com elástico", group: "panturrilha", equipment: "Elástico", compound: false, pattern: "flexionar-plantar", media: "leg-press",
+    steps: ["Sente com as pernas estendidas e o elástico na planta dos pés.", "Empurre a ponta dos pés contra o elástico.", "Volte devagar."],
+    posture: ["Joelhos estendidos.", "Amplitude completa.", "Bom para treinar em casa."],
+  },
+  {
+    id: "tibial-smith", name: "Tibial anterior no Smith", group: "panturrilha", equipment: "Máquina Smith e step", compound: false, pattern: "flexionar-plantar", media: "leg-press",
+    steps: ["Com a barra do Smith no trapézio, fique com os calcanhares num step.", "Suba a ponta dos pés em direção à canela.", "Desça devagar."],
+    posture: ["Joelhos estendidos.", "Carga leve.", "Trabalha a frente da canela, ajuda na corrida."],
+  },
+  // Trapézio — ampliação de 2026-11-30
+  {
+    id: "encolhimento-barra-atras", name: "Encolhimento com barra por trás", group: "trapezio", equipment: "Barra", compound: false, pattern: "encolher-ombros", media: "remada-curvada",
+    steps: ["Segure a barra atrás do corpo com os braços estendidos.", "Suba os ombros em direção às orelhas.", "Desça devagar."],
+    posture: ["Braços estendidos.", "Não gire os ombros.", "Pausa de 1 segundo no topo."],
+  },
+  {
+    id: "encolhimento-maquina-panturrilha", name: "Encolhimento na máquina de panturrilha", group: "trapezio", equipment: "Máquina", compound: false, pattern: "encolher-ombros", media: "remada-curvada",
+    steps: ["Encaixe os ombros sob as almofadas da máquina de panturrilha em pé.", "Suba os ombros em direção às orelhas.", "Desça devagar."],
+    posture: ["Joelhos levemente flexionados.", "Movimento só dos ombros.", "Pausa no topo."],
+  },
+  {
+    id: "remada-alta-smith", name: "Remada alta no Smith", group: "trapezio", equipment: "Máquina Smith", compound: false, pattern: "encolher-ombros", media: "remada-curvada",
+    steps: ["Segure a barra do Smith na frente das coxas com pegada média.", "Puxe a barra até a altura do peito com os cotovelos para cima.", "Desça devagar."],
+    posture: ["Cotovelos não passam da altura dos ombros.", "Barra perto do corpo.", "Pegada não muito fechada."],
+  },
+  {
+    id: "remada-alta-elastico", name: "Remada alta com elástico", group: "trapezio", equipment: "Elástico", compound: false, pattern: "encolher-ombros", media: "remada-curvada",
+    steps: ["Pise no elástico e segure as pontas na frente das coxas.", "Puxe até a altura do peito com os cotovelos para cima.", "Desça devagar."],
+    posture: ["Cotovelos não passam dos ombros.", "Tronco ereto.", "Bom para treinar em casa."],
+  },
+  {
+    id: "remada-alta-sumo-kettlebell", name: "Remada alta sumô com kettlebell", group: "trapezio", equipment: "Kettlebell", compound: true, pattern: "encolher-ombros", media: "remada-curvada",
+    steps: ["Pés bem afastados, kettlebell no chão entre eles.", "Estenda as pernas e puxe o kettlebell até o peito num só movimento.", "Desça controlando."],
+    posture: ["Costas retas.", "Cotovelos acima das mãos.", "Pernas dão o impulso."],
+  },
+  {
+    id: "remada-alta-unilateral", name: "Remada alta unilateral com halter", group: "trapezio", equipment: "Halter", compound: false, pattern: "encolher-ombros", media: "remada-curvada",
+    steps: ["Segure o halter na frente da coxa.", "Puxe até a altura do peito com o cotovelo para cima.", "Desça devagar e troque de lado."],
+    posture: ["Cotovelo não passa do ombro.", "Tronco parado.", "Halter perto do corpo."],
+  },
+  {
+    id: "encolhimento-escapular-banco", name: "Retração escapular deitado no banco", group: "trapezio", equipment: "Halteres e banco inclinado", compound: false, pattern: "encolher-ombros", media: "remada-curvada",
+    steps: ["Deite de bruços num banco inclinado com os halteres pendurados.", "Sem dobrar os cotovelos, junte as escápulas.", "Solte devagar."],
+    posture: ["Braços estendidos.", "Movimento curto, só das escápulas.", "Pausa no topo."],
+  },
+  // Antebraço — ampliação de 2026-11-30
+  {
+    id: "rosca-punho-inversa-halter", name: "Rosca de punho inversa com halteres", group: "antebraco", equipment: "Halteres e banco", compound: false, pattern: "punho", media: "rosca-direta",
+    steps: ["Apoie os antebraços num banco com as mãos para fora, palmas para baixo.", "Suba as mãos dobrando os punhos.", "Desça devagar."],
+    posture: ["Antebraços parados.", "Carga leve.", "Amplitude completa."],
+  },
+  {
+    id: "rosca-punho-atras", name: "Rosca de punho por trás do corpo", group: "antebraco", equipment: "Barra", compound: false, pattern: "punho", media: "rosca-direta",
+    steps: ["Em pé, segure a barra atrás do corpo com as palmas para trás.", "Suba a barra dobrando os punhos.", "Desça devagar."],
+    posture: ["Braços estendidos.", "Movimento só dos punhos.", "Carga moderada."],
+  },
+  {
+    id: "rosca-dedos", name: "Rosca de dedos com barra", group: "antebraco", equipment: "Barra e banco", compound: false, pattern: "punho", media: "rosca-direta",
+    steps: ["Sente com os antebraços nas coxas e a barra nas mãos, palmas para cima.", "Deixe a barra rolar até a ponta dos dedos.", "Feche as mãos e suba a barra de volta."],
+    posture: ["Antebraços parados.", "Movimento lento.", "Fortalece a pegada."],
+  },
+  {
+    id: "pinca-anilhas", name: "Pinça de anilhas", group: "antebraco", equipment: "Anilhas", compound: false, pattern: "carregar", media: "rosca-martelo",
+    steps: ["Junte duas anilhas lisas de face para fora.", "Segure-as com a ponta dos dedos, como uma pinça.", "Mantenha pelo tempo da série."],
+    posture: ["Braço estendido ao lado do corpo.", "Ombros baixos.", "Fortalece a pegada para o terra."],
+  },
+  {
+    id: "rosca-inversa-polia", name: "Rosca inversa na polia", group: "antebraco", equipment: "Polia baixa com barra", compound: false, pattern: "punho", media: "rosca-direta",
+    steps: ["Em pé, segure a barra da polia baixa com as palmas para trás.", "Dobre os cotovelos subindo a barra.", "Desça devagar."],
+    posture: ["Cotovelos ao lado do corpo.", "Punhos retos.", "Trabalha a parte de cima do antebraço."],
+  },
+  {
+    id: "rosca-scott-inversa", name: "Rosca Scott inversa", group: "antebraco", equipment: "Barra W e banco Scott", compound: false, pattern: "punho", media: "rosca-direta",
+    steps: ["Apoie os braços no banco Scott, barra com as palmas para baixo.", "Suba a barra dobrando os cotovelos.", "Desça devagar."],
+    posture: ["Braços inteiros no apoio.", "Punhos retos.", "Carga menor que na rosca Scott."],
+  },
+  {
+    id: "rosca-inversa-anilha", name: "Rosca inversa com anilha", group: "antebraco", equipment: "Anilha", compound: false, pattern: "punho", media: "rosca-direta",
+    steps: ["Segure uma anilha pelas bordas, palmas para baixo.", "Suba dobrando os cotovelos.", "Desça devagar."],
+    posture: ["Cotovelos parados.", "Segure firme nas bordas.", "Carga leve."],
+  },
+  {
+    id: "pronacao-halter", name: "Pronação com halter", group: "antebraco", equipment: "Halter e banco", compound: false, pattern: "punho", media: "rosca-martelo",
+    steps: ["Apoie o antebraço no banco segurando o halter por uma ponta.", "Gire a mão até a palma ficar para baixo.", "Volte devagar."],
+    posture: ["Antebraço parado.", "Carga leve.", "Movimento lento."],
+  },
+  {
+    id: "supinacao-halter", name: "Supinação com halter", group: "antebraco", equipment: "Halter e banco", compound: false, pattern: "punho", media: "rosca-martelo",
+    steps: ["Apoie o antebraço no banco segurando o halter por uma ponta.", "Gire a mão até a palma ficar para cima.", "Volte devagar."],
+    posture: ["Antebraço parado.", "Carga leve.", "Movimento lento."],
+  },
+  // Condicionamento — ampliação de 2026-11-30
+  {
+    id: "bicicleta-reclinada", name: "Bicicleta reclinada (tiro)", group: "cardio", equipment: "Bicicleta reclinada", compound: false, pattern: "cardio", media: "leg-press",
+    steps: ["Ajuste o banco para a perna quase estender embaixo.", "Pedale forte pelo tempo da série.", "Descanse pedalando leve."],
+    posture: ["Costas apoiadas.", "Carga que permita manter o ritmo.", "Boa opção sem impacto."],
+  },
+  {
+    id: "escada-ergometrica", name: "Escada ergométrica (simulador)", group: "cardio", equipment: "Simulador de escada", compound: false, pattern: "cardio", media: "afundo",
+    steps: ["Suba nos degraus e escolha um ritmo forte.", "Suba pelo tempo da série.", "Descanse com o ritmo leve."],
+    posture: ["Tronco ereto, sem se apoiar demais nas barras.", "Pise com o pé inteiro.", "Aumente o ritmo aos poucos."],
+  },
+  {
+    id: "caminhada-inclinada", name: "Caminhada na esteira inclinada", group: "cardio", equipment: "Esteira", compound: false, pattern: "cardio", media: "afundo",
+    steps: ["Coloque a esteira com 8–15% de inclinação.", "Caminhe rápido pelo tempo da série.", "Baixe a inclinação no descanso."],
+    posture: ["Sem segurar nas barras.", "Passadas curtas.", "Tronco ereto."],
+  },
+  {
+    id: "slam-medicine-ball", name: "Arremesso de medicine ball no chão (slam)", group: "cardio", equipment: "Medicine ball", compound: true, pattern: "cardio", media: "agachamento",
+    steps: ["Segure a bola acima da cabeça.", "Arremesse com força no chão à sua frente.", "Pegue a bola e repita."],
+    posture: ["Use uma bola que não quique.", "Agache para pegar, costas retas.", "Força vem do corpo todo."],
+  },
+  {
+    id: "marretada-pneu", name: "Marretada no pneu", group: "cardio", equipment: "Marreta e pneu", compound: true, pattern: "cardio", media: "agachamento",
+    steps: ["De frente para o pneu, segure a marreta com as duas mãos.", "Leve a marreta acima do ombro e bata no pneu.", "Alterne os lados."],
+    posture: ["Pés firmes e afastados.", "Mão de cima desliza na descida.", "Costas retas."],
+  },
+  {
+    id: "virada-pneu", name: "Virar pneu", group: "cardio", equipment: "Pneu", compound: true, pattern: "cardio", media: "terra-romeno", advanced: true,
+    steps: ["Agache e segure o pneu por baixo.", "Empurre com as pernas e levante o pneu.", "Empurre com as mãos até ele virar."],
+    posture: ["Costas retas na pegada.", "Use as pernas, não as costas.", "Escolha um pneu que você controle."],
+  },
+  {
+    id: "arrastar-treno", name: "Arrastar trenó", group: "cardio", equipment: "Trenó com colete ou corda", compound: true, pattern: "cardio", media: "afundo",
+    steps: ["Prenda o trenó no colete ou segure a corda.", "Caminhe para a frente com passos fortes.", "Volte e repita."],
+    posture: ["Corpo inclinado à frente.", "Passos curtos e firmes.", "Sem impacto nos joelhos."],
+  },
+  {
+    id: "salto-tesoura", name: "Salto tesoura", group: "cardio", equipment: "Peso corporal", compound: true, pattern: "cardio", media: "afundo",
+    steps: ["Fique na posição de afundo.", "Salte trocando as pernas no ar.", "Aterrisse em afundo com a outra perna à frente."],
+    posture: ["Aterrissagem suave.", "Tronco ereto.", "Joelho da frente alinhado com o pé."],
+  },
+  {
+    id: "salto-grupado", name: "Salto grupado (joelhos ao peito)", group: "cardio", equipment: "Peso corporal", compound: true, pattern: "cardio", media: "agachamento",
+    steps: ["Em pé, pés na largura do quadril.", "Salte trazendo os joelhos ao peito.", "Aterrisse suave e emende o próximo."],
+    posture: ["Aterrisse na ponta dos pés, joelhos flexionados.", "Braços ajudam no impulso.", "Pare se perder a técnica."],
+  },
+  {
+    id: "salto-lateral", name: "Salto lateral (patinador)", group: "cardio", equipment: "Peso corporal", compound: true, pattern: "cardio", media: "afundo",
+    steps: ["Apoiado numa perna, salte para o lado.", "Aterrisse na outra perna.", "Salte de volta e siga alternando."],
+    posture: ["Aterrissagem suave.", "Joelho alinhado com o pé.", "Use os braços para equilibrar."],
+  },
+  {
+    id: "salto-distancia", name: "Salto em distância parado", group: "cardio", equipment: "Peso corporal", compound: true, pattern: "cardio", media: "agachamento",
+    steps: ["Pés na largura do quadril.", "Agache e salte o mais longe possível para a frente.", "Aterrisse com os dois pés e volte caminhando."],
+    posture: ["Aterrissagem suave, joelhos flexionados.", "Braços dão impulso.", "Precisa de espaço livre."],
+  },
+  {
+    id: "skipping", name: "Skipping rápido", group: "cardio", equipment: "Peso corporal", compound: false, pattern: "cardio", media: "afundo",
+    steps: ["Corra no lugar elevando os joelhos.", "Mantenha o ritmo forte pelo tempo da série.", "Descanse caminhando."],
+    posture: ["Tronco ereto.", "Pise na ponta dos pés.", "Braços acompanham as pernas."],
+  },
+  {
+    id: "afundo-salto", name: "Afundo com salto", group: "cardio", equipment: "Peso corporal", compound: true, pattern: "cardio", media: "afundo",
+    steps: ["Fique na posição de afundo.", "Salte para cima.", "Aterrisse na mesma posição e repita, trocando a perna na série seguinte."],
+    posture: ["Aterrissagem suave.", "Tronco ereto.", "Joelho da frente alinhado com o pé."],
   },
 ];
 
