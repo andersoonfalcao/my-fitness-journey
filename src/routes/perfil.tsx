@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
 import { fmtKg, KEYS, roundKg, targets, today, useLocal, type Focus, type Level, type Profile, type WeightEntry } from "@/lib/store";
 import { generatePlan, type Plan } from "@/lib/plan";
 import { Activity, ArrowRight, CalendarDays, Clock, Dumbbell, Eye, Pencil, RefreshCw, Target, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
@@ -236,6 +237,12 @@ function PerfilPage() {
           ))}
         </div>
         <p className="mt-3 text-sm opacity-75">{(showForm ? p : saved).calibratedTdee ? "Gasto medido" : "Gasto estimado"}: {t.tdee.toLocaleString("pt-BR")} kcal/dia. Como calculamos: {t.notes.join(" · ")}.</p>
+        {!showForm && saved?.macroTargets && (
+          <Button type="button" variant="secondary" className="mt-3 rounded-full" onClick={() => {
+            setProfile({ ...saved, macroTargets: undefined });
+            toast.success("Metas voltaram a ser calculadas pelo app");
+          }}>Usar as metas calculadas pelo app</Button>
+        )}
       </section>
 
       {!showForm && saved && <WeekSplit profile={saved} onChange={(weekendExtra) => {

@@ -7,8 +7,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { suggestPlans } from "@/lib/ai-plan";
 import { byId } from "@/lib/exercises";
 import { planOptions, recommendMethod } from "@/lib/methods";
-import { type Plan } from "@/lib/plan";
-import { KEYS, useLocal, type Focus, type Level, type Profile, type WorkoutSession } from "@/lib/store";
+import { comboOf, type Plan } from "@/lib/plan";
+import { KEYS, today, useLocal, type Focus, type Level, type MacroTargets, type Profile, type WorkoutSession } from "@/lib/store";
 
 const GOALS: { v: Focus; t: string }[] = [
   { v: "perder", t: "Perder gordura" },
@@ -26,7 +26,7 @@ const LEVELS: { v: Level; t: string }[] = [
 /** What the new plan is built for; approving saves it to the profile, since the week and the workouts follow it. */
 type Routine = Pick<Profile, "days" | "level" | "minutes">;
 
-type Options = { source: "ai" | "catalog"; analysis?: string; plans: Plan[] };
+type Options = { source: "ai" | "catalog"; analysis?: string; unmet?: string[]; macros?: MacroTargets | null; plans: Plan[] };
 
 /**
  * "Novo treino" (Treinos and Perfil): the person chooses a goal, or writes one for the AI, and sees variations of
@@ -70,8 +70,8 @@ export function RegenerateDialog({ open, onOpenChange, onDone }: { open: boolean
   const askAi = async () => {
     setBusy(true);
     try {
-      const { analysis, plans } = await suggestPlans(text, draft, plan);
-      setOptions({ source: "ai", analysis, plans });
+      const { analysis, unmet, macros, plans } = await suggestPlans(text, draft, plan);
+      setOptions({ source: "ai", analysis, unmet, macros, plans });
       setPicked(0);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível montar o treino.");
@@ -86,7 +86,11 @@ export function RegenerateDialog({ open, onOpenChange, onDone }: { open: boolean
     const goal = options.source === "ai" ? chosen.goal : GOALS.find((g) => g.v === focus)!.t;
     setPlan({ ...chosen, createdAt: new Date().toISOString(), goal });
     // A plan from the catalog keeps its method in the profile, so editing the profile later generates the same kind.
-    setProfile(options.source === "catalog" ? { ...draft, method: chosen.methodId === recommendMethod(draft).id ? undefined : chosen.methodId } : draft);
+    // Macro targets written in the AI request become the daily goals; a request without them keeps the current ones.
+    const macros = options.source === "ai" && options.macros ? { ...options.macros, date: today() } : draft.macroTargets;
+    setProfile(options.source === "catalog"
+      ? { ...draft, method: chosen.methodId === recommendMethod(draft).id ? undefined : chosen.methodId }
+      : { ...draft, macroTargets: macros });
     setCycleStart(doneLog.length);
     toast.success("Novo treino aprovado");
     onOpenChange(false);
@@ -139,8 +143,8 @@ export function RegenerateDialog({ open, onOpenChange, onDone }: { open: boolean
             <section className="space-y-2 border-t border-border pt-4">
               <label htmlFor="goal-text" className="flex items-center gap-2 font-semibold"><Sparkles className="h-4 w-4 text-accent" aria-hidden />Descreva o objetivo para a IA</label>
               <Textarea id="goal-text" value={text} onChange={(e) => setText(e.target.value)} rows={4} disabled={busy} className="field-sizing-content max-h-[50vh] min-h-28"
-                placeholder="Ex.: quero ganhar glúteos e pernas mantendo a parte de cima, treino em academia, tenho dor no joelho direito ao agachar fundo." />
-              <p className="text-xs text-muted-foreground">A IA lê o objetivo com a rotina acima e o seu perfil e monta três variações com exercícios da biblioteca.</p>
+                placeholder="Ex.: ABC, 5×5 nos básicos e bi-sets nos acessórios, drop-set no último exercício. Metas: 180 g de proteína, 250 g de carboidratos e 70 g de gordura. Tenho dor no joelho direito ao agachar fundo." />
+              <p className="text-xs text-muted-foreground">A IA segue o que você escrever à risca: divisão, métodos (pode misturar, como 5×5 com bi-sets ou drop-set), séries, repetições, descanso e metas de macros. O que você não disser ela completa com a rotina acima e o seu perfil.</p>
               <Button type="button" onClick={askAi} disabled={busy || text.trim().length < 5} className="w-full rounded-full bg-accent text-accent-foreground hover:bg-accent/90">
                 {busy ? <><Loader2 className="animate-spin" />A IA está montando o treino…</> : <><Sparkles />Montar com a IA</>}
               </Button>
@@ -161,6 +165,13 @@ export function RegenerateDialog({ open, onOpenChange, onDone }: { open: boolean
         ) : (
           <div className="space-y-4">
             {options.analysis && <p className="rounded-2xl bg-accent/10 px-4 py-3 text-sm">{options.analysis}</p>}
+            {!!options.unmet?.length && (
+              <div className="rounded-2xl bg-warning/10 px-4 py-3 text-sm">
+                <p className="font-semibold text-warning-text">O que não deu para seguir exatamente</p>
+                <ul className="mt-1 list-disc space-y-0.5 pl-5">{options.unmet.map((u) => <li key={u}>{u}</li>)}</ul>
+              </div>
+            )}
+            {options.macros && <MacroPreview macros={options.macros} />}
             <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Variações de treino">
               {options.plans.map((pl, i) => (
                 <button key={i} type="button" role="radio" aria-checked={picked === i} onClick={() => setPicked(i)}
@@ -190,6 +201,22 @@ export function RegenerateDialog({ open, onOpenChange, onDone }: { open: boolean
   );
 }
 
+/** The macro targets read from the request; approving makes them the daily goals. */
+function MacroPreview({ macros }: { macros: MacroTargets }) {
+  const parts = [
+    macros.kcal && `${macros.kcal.toLocaleString("pt-BR")} kcal`,
+    macros.protein && `proteína ${macros.protein} g`,
+    macros.carbs && `carboidratos ${macros.carbs} g`,
+    macros.fat && `gordura ${macros.fat} g`,
+  ].filter(Boolean);
+  return (
+    <div className="rounded-2xl border border-border px-4 py-3 text-sm">
+      <p className="font-semibold">Metas diárias que você pediu: {parts.join(" · ")}</p>
+      <p className="mt-0.5 text-xs text-muted-foreground">Ao aprovar, elas passam a ser as suas metas em Alimentação e Hoje. O que você não informou continua calculado pelo app.</p>
+    </div>
+  );
+}
+
 /** The workouts of a proposed plan, read-only. */
 function PlanPreview({ plan }: { plan: Plan }) {
   return (
@@ -200,10 +227,14 @@ function PlanPreview({ plan }: { plan: Plan }) {
           <div className="font-bold">{d.name}</div>
           {d.focus && <div className="text-xs text-muted-foreground">{d.focus}</div>}
           <ol className="mt-2 space-y-1 text-sm">
-            {d.items.map((it) => (
+            {d.items.map((it, j) => (
               <li key={it.exId} className="flex justify-between gap-3">
-                <span className="min-w-0">{byId(it.exId).name}</span>
-                <span className="shrink-0 tabular-nums text-muted-foreground">{it.sets}×{it.reps}</span>
+                <span className="min-w-0">
+                  {byId(it.exId).name}
+                  {(() => { const c = comboOf(d.items, j); return c ? <span className="ml-1.5 text-xs font-semibold text-accent">{c.label}</span> : null; })()}
+                  {it.note && <span className="block text-xs text-muted-foreground">{it.note}</span>}
+                </span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{it.sets}×{it.reps}{it.rest ? ` · ${it.rest} s` : ""}</span>
               </li>
             ))}
           </ol>

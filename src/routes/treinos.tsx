@@ -878,6 +878,7 @@ function TreinosPage() {
                 <p className="mt-3 text-sm text-muted-foreground">
                   <b className="font-display text-foreground">{it.sets}x{it.reps}</b>{repsCount(it.reps) ? "" : " por série"} · descanso <b className="text-foreground">{formatRest(settings.restSeconds)}</b> {combo ? "no fim da rodada" : "entre séries"}
                 </p>
+                {it.note && <p className="mt-1 text-sm font-semibold text-accent">{it.note}</p>}
                 {combo && (
                   <div className="mt-2 flex items-center gap-3 rounded-2xl bg-accent/10 px-3 py-2">
                     <Link2 className="h-4 w-4 shrink-0 text-accent" aria-hidden />

@@ -7,7 +7,16 @@ import { coreReps, METHODS, PROGRESSION_NOTE, type MethodId } from "./methods";
  * `combo`: exercises of a day sharing this id are done one after the other with no rest (bi-set, tri-set);
  * the rest comes when the round ends. They are kept next to each other in the day.
  */
-export type PlanItem = { exId: string; sets: number; reps: string; rest: number; extra?: boolean | undefined; combo?: string | undefined };
+export type PlanItem = {
+  exId: string;
+  sets: number;
+  reps: string;
+  rest: number;
+  extra?: boolean | undefined;
+  combo?: string | undefined;
+  /** Technique the plan asks for that sets × reps can't hold ("Drop-set na última série", "Cadência 3-0-1"). */
+  note?: string | undefined;
+};
 
 /** A combined block needs two exercises: one left alone (its pair was removed) goes back to a normal exercise. */
 export function tidyCombos(items: PlanItem[]): PlanItem[] {
@@ -20,7 +29,7 @@ export function tidyCombos(items: PlanItem[]): PlanItem[] {
   });
 }
 
-export const comboName = (count: number) => (count === 2 ? "Bi-set" : count === 3 ? "Tri-set" : "Combinado");
+export const comboName = (count: number) => (count === 2 ? "Bi-set" : count === 3 ? "Tri-set" : "Circuito");
 
 /** The combined block exercise `j` belongs to: its members in order and a name ("Bi-set", "Tri-set B"…). */
 export function comboOf(items: PlanItem[], j: number) {
@@ -33,7 +42,8 @@ export function comboOf(items: PlanItem[], j: number) {
   return { id, members, label: `${comboName(members.length)}${letter}`, position: members.indexOf(j) + 1 };
 }
 
-export type PlanDay = { name: string; focus: string; items: PlanItem[] };
+/** `methodId`: the day's own method when a plan mixes methods (AI plans); missing = the plan's. */
+export type PlanDay = { name: string; focus: string; items: PlanItem[]; methodId?: MethodId | undefined };
 export type Plan = {
   createdAt: string;
   /** Method name as shown; plans made before the method catalog only have this. */
