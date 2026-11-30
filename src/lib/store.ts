@@ -139,7 +139,15 @@ export type Profile = {
    * protein follow the lean mass instead of the whole body weight (see `targets`).
    */
   composition?: { date: string; leanKg: number; fatPct: number } | undefined;
+  /**
+   * Daily targets the person gave themselves (in "Novo treino" with the AI): each one given replaces the calculated
+   * value in `targets`; the ones left out keep being calculated. `date` is when they were set.
+   */
+  macroTargets?: (MacroTargets & { date: string }) | undefined;
 };
+
+/** Daily targets in kcal and grams; a missing one is left to the calculation. */
+export type MacroTargets = { kcal?: number | undefined; protein?: number | undefined; carbs?: number | undefined; fat?: number | undefined };
 
 /** Lean mass and body fat of a bioimpedance reading (lean mass derived from weight and fat % when missing); null without enough data. */
 export function compositionFrom(entry: BodyEntry, fallbackWeight: number): Profile["composition"] | null {
@@ -421,25 +429,35 @@ export function targets(p: Profile, date?: string) {
   const proteinPerKg = lean
     ? p.focus === "perder" || losing ? 2.6 : p.focus === "massa" ? 2.4 : p.focus === "forca" ? 2.2 : 2
     : p.focus === "perder" ? 2.2 : p.focus === "massa" ? 2 : p.focus === "forca" ? 1.8 : 1.6;
-  const protein = Math.round(proteinWeight * proteinPerKg);
-  const fat = Math.round(Math.max((kcal * 0.25) / 9, p.weight * 0.6));
-  const carbs = Math.max(0, Math.round((kcal + shift - protein * 4 - fat * 9) / 4));
+  // Targets the person set replace the calculated ones. Calories they didn't give follow from the three macros
+  // when all three are set; otherwise carbs keep completing the calories, as in the calculation.
+  const own = p.macroTargets;
+  const protein = own?.protein ?? Math.round(proteinWeight * proteinPerKg);
+  const fatCalc = Math.round(Math.max((kcal * 0.25) / 9, p.weight * 0.6));
+  if (own?.kcal) kcal = own.kcal;
+  else if (own?.protein && own.carbs && own.fat) kcal = Math.round(own.protein * 4 + own.carbs * 4 + own.fat * 9);
+  const fat = own?.fat ?? fatCalc;
+  const carbs = own?.carbs ?? Math.max(0, Math.round((kcal + shift - protein * 4 - fat * 9) / 4));
+  // With carbs fixed, the weekly distribution moves calories that no macro absorbs: it is left out.
+  const dayShift = own?.carbs ? 0 : shift;
 
   // ~35 ml per kg of body weight is the usual practical guide for active adults; kept within 1.5–4 L.
   const waterMl = Math.round(Math.min(4000, Math.max(1500, p.weight * 35)) / 50) * 50;
 
+  const ownNames = own ? (["kcal", "protein", "carbs", "fat"] as const).filter((k) => own[k]).map((k) => ({ kcal: "calorias", protein: "proteína", carbs: "carboidratos", fat: "gordura" })[k]) : [];
   const notes = [
+    ...(ownNames.length ? [`${ownNames.join(", ")} definidas por você em ${new Date(`${own!.date}T12:00:00`).toLocaleDateString("pt-BR")}`] : []),
     ...(p.composition ? [`metabolismo basal pela massa magra da bioimpedância de ${new Date(`${p.composition.date}T12:00:00`).toLocaleDateString("pt-BR")} (${p.composition.leanKg.toLocaleString("pt-BR")} kg, Katch-McArdle)`] : []),
     ...(p.calibratedTdee ? [`gasto calibrado pelos seus registros em ${new Date(`${p.calibratedTdee.date}T12:00:00`).toLocaleDateString("pt-BR")}`] : []),
-    energyNote,
-    `proteína ${proteinPerKg.toLocaleString("pt-BR")} g/kg${lean ? " de massa magra" : proteinWeight !== p.weight ? " do peso-meta" : ""}`,
-    "gordura ~25% das calorias",
-    "carboidratos completam o restante",
+    ...(own?.kcal || (own?.protein && own.carbs && own.fat) ? [] : [energyNote]),
+    ...(own?.protein ? [] : [`proteína ${proteinPerKg.toLocaleString("pt-BR")} g/kg${lean ? " de massa magra" : proteinWeight !== p.weight ? " do peso-meta" : ""}`]),
+    ...(own?.fat ? [] : ["gordura ~25% das calorias"]),
+    ...(own?.carbs ? [] : ["carboidratos completam o restante"]),
     "água ~35 ml/kg",
-    ...(p.weekendExtra ? [`+${p.weekendExtra} kcal no sábado e no domingo e −${Math.round((p.weekendExtra * 2) / 5)} de segunda a sexta (a média da semana não muda)`] : []),
+    ...(p.weekendExtra && !own?.carbs ? [`+${p.weekendExtra} kcal no sábado e no domingo e −${Math.round((p.weekendExtra * 2) / 5)} de segunda a sexta (a média da semana não muda)`] : []),
   ];
   // `kcal` is the given date's share; `weekKcal` the plain daily average the week adds up to.
-  return { kcal: kcal + shift, weekKcal: kcal, protein, carbs, fat, waterMl, tdee: Math.round(tdee), notes };
+  return { kcal: kcal + dayShift, weekKcal: kcal, protein, carbs, fat, waterMl, tdee: Math.round(tdee), notes };
 }
 
 /** Calories a date gains (weekend) or gives (weekday) under the weekly distribution; 0 without it. */
