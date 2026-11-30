@@ -245,7 +245,7 @@ export function generatePlan(p: Profile, opts: { method?: MethodId | undefined; 
   const list = m.templates(daysFor(m, p.days));
   const maxItems = p.minutes <= 45 ? 5 : p.minutes <= 60 ? 6 : 7;
   const rotation: Partial<Record<Group, number>> = {};
-  const beginnerSkip = (e: Exercise) => p.level === "iniciante" && (e.id === "barra-fixa" || e.id === "agachamento-bulgaro");
+  const beginnerSkip = (e: Exercise) => p.level === "iniciante" && (!!e.advanced || e.id === "barra-fixa" || e.id === "agachamento-bulgaro");
   // Standard plans use the original exercises; a variation draws from the whole library, starting further along it.
   // Library exercises without execution photos (only the bird dog today) stay swap-only.
   // The fixed main lifts of a strength method are not repeated as accessories.
