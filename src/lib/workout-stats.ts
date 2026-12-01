@@ -1,8 +1,43 @@
 import { byId, type Exercise, type Group } from "./exercises";
 import { repsCount } from "./plan";
-import type { DropSet, WorkoutRecord } from "./store";
+import type { DropSet, SidesKg, WorkoutRecord } from "./store";
 
 export type SetValues = (number | null)[] | undefined;
+
+// ---------- Weight per side (two dumbbells, two cable handles)
+
+/**
+ * Exercises usually loaded on both sides at once: a pair of dumbbells or kettlebells, two cables, the crossover.
+ * The person can switch any exercise either way; this is only the starting point.
+ */
+export function perSideByDefault(ex: Pick<Exercise, "equipment" | "name">) {
+  if (/unilateral/i.test(ex.name)) return false;
+  return /^(Halteres|Kettlebells|Polias)\b/i.test(ex.equipment) || /crossover/i.test(ex.name);
+}
+
+/** Weight of a set logged per side: the sum of both sides (null when neither side has weight). */
+export function sideTotal(sides: SidesKg | null | undefined) {
+  if (!sides || (sides[0] === null && sides[1] === null)) return null;
+  return Math.round(((sides[0] ?? 0) + (sides[1] ?? 0)) * 100) / 100;
+}
+
+/** "12 + 12" (the number of each side, "—" for a side without weight). */
+export function sidesText(sides: SidesKg) {
+  const n = (kg: number | null) => (kg === null ? "—" : kg.toLocaleString("pt-BR", { maximumFractionDigits: 2 }));
+  return `${n(sides[0])} + ${n(sides[1])}`;
+}
+
+/**
+ * Left/right weight of set `j` of a logged exercise: what was saved per side, else, for a log kept before the
+ * exercise went per side, its single weight on each side (a dumbbell's weight is what people used to type).
+ */
+export function sidesOfSet(e: { setKgs?: SetValues; setSides?: (SidesKg | null)[] | undefined }, j: number): SidesKg | undefined {
+  const saved = e.setSides?.[j];
+  if (saved) return saved;
+  if (e.setSides?.some(Boolean)) return undefined;
+  const kg = e.setKgs?.[j];
+  return kg == null ? undefined : [kg, kg];
+}
 
 /** Total weight of an exercise = sum of the weight used in each set (sets without weight count as zero). */
 export function sumKg(kgs: SetValues) {
@@ -49,27 +84,52 @@ export type LoadAdvice = {
   kind: "subir" | "manter" | "reduzir";
   /** Short explanation shown under the load field. */
   reason: string;
-  /** Suggested weight for set `j` (index into the last session's sets). */
+  /** Suggested weight for set `j` (index into the last session's sets); with `perSide`, the sum of both sides. */
   kgFor: (j: number) => number | undefined;
+  /** With `perSide`: suggested weight on each side for set `j`. */
+  sidesFor?: ((j: number) => SidesKg | undefined) | undefined;
 };
 
 const roundHalf = (kg: number) => Math.round(kg * 2) / 2;
 
+/** Dumbbells and cable stacks go up in about 2 kg steps, so a per-side exercise adds that on each side. */
+const SIDE_STEP = 2;
+
 /**
  * Load progression on fixed rep targets: all sets at the target last time → add weight (5 kg on compound
- * leg lifts, 2.5 kg elsewhere); missed the target twice in a row → drop ~10% and build back; otherwise repeat.
- * Time-based work and exercises without logged weight get no advice.
+ * leg lifts, 2.5 kg elsewhere; 2 kg on each side for an exercise logged per side); missed the target twice in a
+ * row → drop ~10% and build back; otherwise repeat. Time-based work and exercises without logged weight get no advice.
  */
-export function loadAdvice(records: WorkoutRecord[], ex: Exercise): LoadAdvice | null {
+export function loadAdvice(records: WorkoutRecord[], ex: Exercise, perSide = false): LoadAdvice | null {
   const [last, before] = weightedLogs(records, ex.id);
   if (!last || repsCount(last.reps) === null) return null;
   const lastKg = (j: number) => last.setKgs?.[j] ?? [...(last.setKgs ?? [])].reverse().find((kg) => kg !== null) ?? undefined;
+  const lastSides = (j: number) => {
+    const n = last.setKgs?.length ?? 0;
+    return sidesOfSet(last, j) ?? [...Array(n).keys()].reverse().map((k) => sidesOfSet(last, k)).find(Boolean);
+  };
+  const map = (f: (kg: number) => number) => (j: number): SidesKg | undefined => {
+    const s = lastSides(j);
+    return s && [s[0] === null ? null : f(s[0]), s[1] === null ? null : f(s[1])];
+  };
+  const withSides = (advice: LoadAdvice, f: (kg: number) => number): LoadAdvice => {
+    if (!perSide) return advice;
+    const sidesFor = map(f);
+    return { ...advice, sidesFor, kgFor: (j) => sideTotal(sidesFor(j)) ?? undefined };
+  };
   // Reps left in the last set, when told: 0 means the target was hit at the limit, so the load stays.
   const lastRir = [...(last.setRir ?? [])].reverse().find((r) => r !== null && r !== undefined) ?? null;
   if (hitTarget(last) && lastRir === 0) {
-    return { kind: "manter", reason: "Você fez todas as repetições, mas no limite (0 sobrando): repita a carga até sobrar fôlego.", kgFor: lastKg };
+    return withSides({ kind: "manter", reason: "Você fez todas as repetições, mas no limite (0 sobrando): repita a carga até sobrar fôlego.", kgFor: lastKg }, (kg) => kg);
   }
   if (hitTarget(last)) {
+    if (perSide) {
+      return withSides({
+        kind: "subir",
+        reason: `Na última vez você fez todas as repetições: suba ${SIDE_STEP} kg de cada lado (ou o próximo halter ou placa).`,
+        kgFor: lastKg,
+      }, (kg) => kg + SIDE_STEP);
+    }
     const step = ex.compound && (ex.group === "quadriceps" || ex.group === "posterior") ? 5 : 2.5;
     const shown = step.toLocaleString("pt-BR");
     return {
@@ -79,13 +139,13 @@ export function loadAdvice(records: WorkoutRecord[], ex: Exercise): LoadAdvice |
     };
   }
   if (before && !hitTarget(before)) {
-    return {
+    return withSides({
       kind: "reduzir",
       reason: "Duas vezes seguidas abaixo das repetições-alvo: reduza ~10% e volte a subir.",
       kgFor: (j) => { const kg = lastKg(j); return kg === undefined ? undefined : roundHalf(kg * 0.9); },
-    };
+    }, (kg) => roundHalf(kg * 0.9));
   }
-  return { kind: "manter", reason: "Repita a carga até fazer todas as repetições em todas as séries.", kgFor: lastKg };
+  return withSides({ kind: "manter", reason: "Repita a carga até fazer todas as repetições em todas as séries.", kgFor: lastKg }, (kg) => kg);
 }
 
 /** Estimates beyond this many reps say little about maximal strength, so those sets are left out. */
@@ -111,13 +171,20 @@ export function bestSets(e: ExerciseLog) {
   return { top, best: best as { kg: number; reps: number; e1rm: number } | null };
 }
 
+/**
+ * Records compare like with like: a log with the weight of each side (their sum) is kept apart from one with a
+ * single weight, so going per side (12 kg typed before, 12 + 12 now) is not taken for a record.
+ */
+const recordKey = (e: ExerciseLog) => (e.setSides?.some(Boolean) ? `${e.exId}|lados` : e.exId);
+
 /** Heaviest set and highest estimated max ever logged for each exercise in these records. */
 function bests(records: WorkoutRecord[]) {
   const out = new Map<string, { kg: number; e1rm: number }>();
   for (const r of records) for (const e of r.exercises) {
     const { top, best } = bestSets(e);
-    const cur = out.get(e.exId) ?? { kg: 0, e1rm: 0 };
-    out.set(e.exId, { kg: Math.max(cur.kg, top), e1rm: Math.max(cur.e1rm, best?.e1rm ?? 0) });
+    const key = recordKey(e);
+    const cur = out.get(key) ?? { kg: 0, e1rm: 0 };
+    out.set(key, { kg: Math.max(cur.kg, top), e1rm: Math.max(cur.e1rm, best?.e1rm ?? 0) });
   }
   return out;
 }
@@ -133,7 +200,7 @@ export type PersonalRecord =
 export function personalRecords(earlier: WorkoutRecord[], record: WorkoutRecord): PersonalRecord[] {
   const before = bests(earlier);
   return record.exercises.flatMap((e): PersonalRecord[] => {
-    const previous = before.get(e.exId);
+    const previous = before.get(recordKey(e));
     if (!previous?.kg) return [];
     const { top, best } = bestSets(e);
     if (top > previous.kg) return [{ kind: "carga", exId: e.exId, name: e.name, kg: top, previousKg: previous.kg }];

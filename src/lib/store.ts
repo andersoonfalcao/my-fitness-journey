@@ -234,8 +234,16 @@ export type LoadEntry = {
   exerciseId: string;
   date: string;
   kg: number;
+  /** Left and right weight of that set, when the exercise is logged per side (`kg` is then their sum). */
+  sides?: SidesKg | undefined;
   createdAt?: number;
 };
+
+/**
+ * Weight on each side of a set, [esquerdo, direito], for exercises with a load on each side (two dumbbells, two
+ * cable handles). The set's weight in `kgs`/`setKgs` is their sum, so volume and records count what was lifted.
+ */
+export type SidesKg = [number | null, number | null];
 
 export type WorkoutSession = {
   dayName: string;
@@ -244,6 +252,8 @@ export type WorkoutSession = {
   sets?: Record<number, number>;
   /** Weight of each completed set per plan item index (null = no weight, e.g. bodyweight). */
   kgs?: Record<number, (number | null)[]>;
+  /** Left/right weight of each set per plan item index, when logged per side (null = that set was not); `kgs` holds the sum. */
+  sides?: Record<number, (SidesKg | null)[]> | undefined;
   /** Reps actually done in each set (null = time-based work); defaults to the plan target when not typed. */
   repsDone?: Record<number, (number | null)[]>;
   /** Reps the person says were still left in each set (0 = to failure, 3 = three or more); null = not told. */
@@ -280,6 +290,8 @@ export type WorkoutRecord = {
     reps: string;
     kg?: number | undefined;
     setKgs?: (number | null)[] | undefined;
+    /** Left/right weight of each set when logged per side (`setKgs` holds the sum); missing = one weight per set. */
+    setSides?: (SidesKg | null)[] | undefined;
     /** Missing in records saved before per-set reps; then every set counts the target `reps`. */
     setReps?: (number | null)[] | undefined;
     /** Reps left in each set as told by the person (0 = to failure, 3 = three or more); missing = not told. */
@@ -356,6 +368,8 @@ export const KEYS = {
   settings: "forma.settings",
   /** Fixed note per exercise ("banco no furo 4"): { [exerciseId]: text }. */
   exNotes: "forma.exnotes",
+  /** Exercises logged with a weight per side (true) or a single weight (false), overriding `perSideByDefault()`. */
+  perSide: "forma.perside",
   /** Home recipes (Recipe in src/lib/recipes.ts): ingredients and the cooked weight they yield. */
   recipes: "forma.recipes",
   /** The fast in progress (src/lib/fasting.ts) and the finished ones. */

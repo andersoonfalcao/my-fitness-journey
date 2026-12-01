@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { FEEL_LABEL, KEYS, today, uid, useHistory, useLocal, type DropSet, type LoadEntry, type Profile, type WorkoutFeel, type WorkoutRecord, type WorkoutSession } from "@/lib/store";
+import { FEEL_LABEL, KEYS, today, uid, useHistory, useLocal, type DropSet, type LoadEntry, type Profile, type SidesKg, type WorkoutFeel, type WorkoutRecord, type WorkoutSession } from "@/lib/store";
 import { generatePlan, holdSeconds, nextWorkoutIndex, normalizePlan, prescribeFor, repsCount, repsFor, withSmallMuscles, comboName, comboOf, tidyCombos, type Plan, type PlanItem } from "@/lib/plan";
 import { alternatives, byId, EXERCISES, GROUP_LABEL, PPL_SECTIONS, youtubeSearchUrl, type Exercise, type Group } from "@/lib/exercises";
 import { NeedProfile } from "@/components/AppShell";
@@ -30,7 +30,7 @@ import { SpotifyBar } from "@/components/SpotifyPlayer";
 import { SPOTIFY_KEY, type SpotifyAuth } from "@/lib/spotify";
 import { CYCLE_WEEKS, PROGRAM_WEEKS, programAt, referenceMax, rirText, weekLoad, type MaxTest } from "@/lib/program";
 import { workoutCard } from "@/lib/share-card";
-import { barKg, dropVolume, lastRecordBefore, loadAdvice, muscleRecovery, personalRecords, platesPerSide, recordTotal, repsOfSet, setsByGroup, strengthHistory, sumKg, volume, warmupSets, weekStart, type PersonalRecord, type SetValues } from "@/lib/workout-stats";
+import { barKg, dropVolume, lastRecordBefore, loadAdvice, muscleRecovery, perSideByDefault, personalRecords, platesPerSide, recordTotal, repsOfSet, setsByGroup, sideTotal, sidesOfSet, sidesText, strengthHistory, sumKg, volume, warmupSets, weekStart, type PersonalRecord, type SetValues } from "@/lib/workout-stats";
 import { askRestNotifications, notifyRestOver, useWakeLock } from "@/lib/workout-device";
 import { cancelRestPush, deviceId, scheduleRestPush, useSettings } from "@/lib/push";
 import { nextSetSpeech, speak, unlockVoice } from "@/lib/voice";
@@ -63,6 +63,10 @@ function TreinosPage() {
   const [history, setHistory] = useHistory();
   const [share, setShare] = useState<ShareRequest | null>(null);
   const [loadInputs, setLoadInputs] = useState<Record<string, string>>({});
+  // Weight typed on each side, per exercise logged per side; the right side follows the left until it is typed.
+  const [sideInputs, setSideInputs] = useState<Record<string, { l?: string; r?: string }>>({});
+  const [perSidePref, setPerSidePref] = useLocal<Record<string, boolean>>(KEYS.perSide, {});
+  const isPerSide = (ex: Exercise) => perSidePref[ex.id] ?? perSideByDefault(ex);
   const [repsInputs, setRepsInputs] = useState<Record<string, string>>({});
   // Reps left after the set (optional), per exercise; it stays chosen for the next sets like the weight does.
   const [rirInputs, setRirInputs] = useState<Record<string, number | null>>({});
@@ -238,18 +242,24 @@ function TreinosPage() {
    * The load history (evolution chart, "Última") fills itself: each session keeps one entry per exercise with its
    * heaviest set, so raising the weight in a set updates it, and undoing sets brings it back down.
    */
-  const syncLoad = (exerciseId: string, startedAt: number, setKgs: (number | null)[]) => {
+  const syncLoad = (exerciseId: string, startedAt: number, setKgs: (number | null)[], setSides?: (SidesKg | null)[]) => {
     const top = Math.max(0, ...setKgs.map((kg) => kg ?? 0));
+    // A set logged per side keeps its sides with the load, so "Última" can show them.
+    const sides = setSides?.[setKgs.findIndex((kg) => (kg ?? 0) === top)] ?? undefined;
     setLoads((entries) => {
       const current = entries.find((l) => l.exerciseId === exerciseId && (l.createdAt ?? 0) >= startedAt);
       if (!top) return current ? entries.filter((l) => l !== current) : entries;
-      if (current) return current.kg === top ? entries : entries.map((l) => (l === current ? { ...l, kg: top } : l));
-      return [...entries, { id: uid(), exerciseId, date: today(), kg: top, createdAt: Date.now() }];
+      if (current) {
+        if (current.kg === top && String(current.sides) === String(sides)) return entries;
+        const { sides: _old, ...rest } = current;
+        return entries.map((l) => (l === current ? { ...rest, kg: top, ...(sides ? { sides } : {}) } : l));
+      }
+      return [...entries, { id: uid(), exerciseId, date: today(), kg: top, ...(sides ? { sides } : {}), createdAt: Date.now() }];
     });
   };
 
   /** Marks `count` sets of item `i` with the same weight and reps; rests only between sets of the same exercise. */
-  const completeSets = (i: number, kg: number | null, reps: number | null, count: number, rirLeft: number | null = null) => {
+  const completeSets = (i: number, kg: number | null, reps: number | null, count: number, rirLeft: number | null = null, side: SidesKg | null = null) => {
     const item = day.items[i]!;
     unlockAudio();
     if (settings.voice) unlockVoice();
@@ -264,17 +274,21 @@ function TreinosPage() {
     const sets = { ...base.sets, [i]: done };
     const kgs = { ...base.kgs, [i]: [...(base.kgs?.[i] ?? []), ...Array<number | null>(added).fill(kg)] };
     const repsDone = { ...base.repsDone, [i]: [...(base.repsDone?.[i] ?? []), ...Array<number | null>(added).fill(reps)] };
+    // Sides line up with the sets like the weights do; sets logged with a single weight hold null.
+    const sidesBefore = base.sides?.[i] ?? [];
+    const itemSides = [...sidesBefore.slice(0, before), ...Array<SidesKg | null>(Math.max(0, before - sidesBefore.length)).fill(null), ...Array<SidesKg | null>(added).fill(side)];
+    const sides = itemSides.some(Boolean) || base.sides?.[i] ? { ...base.sides, [i]: itemSides } : base.sides;
     // Sets marked before effort was asked keep a null in its place, so each value stays at its set's index.
     const rirBefore = base.rir?.[i] ?? [];
     const rir = { ...base.rir, [i]: [...rirBefore, ...Array<number | null>(before - rirBefore.length).fill(null), ...Array<number | null>(added).fill(rirLeft)] };
-    syncLoad(item.exId, base.startedAt, kgs[i]!);
+    syncLoad(item.exId, base.startedAt, kgs[i]!, sides?.[i]);
     cancelRestPush();
     const pending = day.items.map((it, j) => j).filter((j) => (sets[j] ?? 0) < day.items[j]!.sets);
     // The last set of the workout finishes it: nothing is left to do but save it.
     if (pending.length === 0) {
       setOpenItem(null);
       say("Treino concluído. Bom trabalho!");
-      finishWorkout({ ...base, sets, kgs, repsDone, rir, rest: undefined });
+      finishWorkout({ ...base, sets, kgs, sides, repsDone, rir, rest: undefined });
       return;
     }
     // Combined exercises (bi-set, tri-set): straight on to the next one of the block, with no rest; the rest comes
@@ -288,7 +302,7 @@ function TreinosPage() {
       };
       const nextJ = open.find((j) => j > i);
       if (nextJ !== undefined) {
-        setSession({ ...base, sets, kgs, repsDone, rir, rest: undefined });
+        setSession({ ...base, sets, kgs, sides, repsDone, rir, rest: undefined });
         toast(`Sem descanso: ${byId(day.items[nextJ]!.exId).name}`);
         say(`Sem descanso. Agora, ${byId(day.items[nextJ]!.exId).name}.`);
         goTo(nextJ);
@@ -301,7 +315,7 @@ function TreinosPage() {
         const endsAt = Date.now() + settings.restSeconds * 1000;
         // The countdown shows on the exercise the next round starts with.
         const speech = nextSetSpeech(byId(firstItem.exId).name, (sets[firstJ] ?? 0) + 1, firstItem.sets, kgs[firstJ]?.at(-1));
-        setSession({ ...base, sets, kgs, repsDone, rir, rest: { item: firstJ, endsAt, next: `Fim da rodada · ${next}`, say: speech } });
+        setSession({ ...base, sets, kgs, sides, repsDone, rir, rest: { item: firstJ, endsAt, next: `Fim da rodada · ${next}`, say: speech } });
         scheduleRestPush(endsAt, next);
         goTo(firstJ);
         return;
@@ -313,7 +327,7 @@ function TreinosPage() {
       const nextItem = day.items[nextJ]!;
       const next = `Série ${(sets[nextJ] ?? 0) + 1} de ${nextItem.sets} · ${byId(nextItem.exId).name}`;
       if (nextJ > i) {
-        setSession({ ...base, sets, kgs, repsDone, rir, rest: undefined });
+        setSession({ ...base, sets, kgs, sides, repsDone, rir, rest: undefined });
         setOpenItem(nextJ);
         toast(`Próximo: ${byId(nextItem.exId).name}`);
         say(`Próximo: ${byId(nextItem.exId).name}.`);
@@ -321,14 +335,14 @@ function TreinosPage() {
         return;
       }
       const endsAt = Date.now() + settings.restSeconds * 1000;
-      setSession({ ...base, sets, kgs, repsDone, rir, rest: { item: i, endsAt, next: `Fim da volta · ${next}`, say: nextSetSpeech(byId(nextItem.exId).name, (sets[nextJ] ?? 0) + 1, nextItem.sets, kgs[nextJ]?.at(-1)) } });
+      setSession({ ...base, sets, kgs, sides, repsDone, rir, rest: { item: i, endsAt, next: `Fim da volta · ${next}`, say: nextSetSpeech(byId(nextItem.exId).name, (sets[nextJ] ?? 0) + 1, nextItem.sets, kgs[nextJ]?.at(-1)) } });
       scheduleRestPush(endsAt, next);
       return;
     }
     // After the exercise's last set there is no countdown: moving to the next machine is the rest,
     // so its card closes and the next pending one opens.
     if (done >= item.sets) {
-      setSession({ ...base, sets, kgs, repsDone, rir, rest: undefined });
+      setSession({ ...base, sets, kgs, sides, repsDone, rir, rest: undefined });
       const nextJ = nextInLine(pending, base.later, i)!;
       say(`Próximo exercício: ${byId(day.items[nextJ]!.exId).name}.`);
       setOpenItem(nextJ);
@@ -337,13 +351,13 @@ function TreinosPage() {
     }
     const next = `Série ${done + 1} de ${item.sets} · ${byId(item.exId).name}`;
     const endsAt = Date.now() + settings.restSeconds * 1000;
-    setSession({ ...base, sets, kgs, repsDone, rir, rest: { item: i, endsAt, next, say: nextSetSpeech(byId(item.exId).name, done + 1, item.sets, kg) } });
+    setSession({ ...base, sets, kgs, sides, repsDone, rir, rest: { item: i, endsAt, next, say: nextSetSpeech(byId(item.exId).name, done + 1, item.sets, kg) } });
     scheduleRestPush(endsAt, next);
   };
 
   // Comparison baseline: the last time this same workout (by name) was finished.
   const lastRecordOf = (dayName: string) => lastRecordBefore(history, dayName);
-  const adviceFor = (ex: Exercise) => loadAdvice(history, ex);
+  const adviceFor = (ex: Exercise) => loadAdvice(history, ex, isPerSide(ex));
   const previousOf = (record: WorkoutRecord | undefined, i: number, exId: string) =>
     record?.exercises[i]?.exId === exId ? record.exercises[i] : record?.exercises.find((e) => e.exId === exId);
 
@@ -387,11 +401,13 @@ function TreinosPage() {
         const top = Math.max(0, ...(finishKgs[i] ?? []).map((value) => value ?? 0));
         const kg = top || (session ? loads.filter((l) => l.exerciseId === ex.id && (l.createdAt ?? 0) >= session.startedAt).at(-1)?.kg : undefined);
         const setRir = tracked?.rir?.[i];
+        const setSides = tracked?.sides?.[i]?.slice(0, finishSets[i] ?? 0);
         const setDrops = tracked?.drops?.[i];
         const skipped = !!tracked?.later?.includes(i) && (finishSets[i] ?? 0) < it.sets;
         return {
           exId: ex.id, name: ex.name, setsDone: finishSets[i] ?? 0, setsPlanned: it.sets, reps: it.reps, kg, setKgs: finishKgs[i] ?? [], setReps: finishReps[i] ?? [],
           ...(setRir?.some((r) => r !== null) ? { setRir } : {}),
+          ...(setSides?.some(Boolean) ? { setSides } : {}),
           ...(setDrops && Object.keys(setDrops).length > 0 ? { setDrops } : {}),
           ...(skipped ? { skipped: true as const } : {}),
         };
@@ -423,7 +439,8 @@ function TreinosPage() {
     if (!session) return;
     cancelRestPush();
     setHold(null);
-    syncLoad(day.items[i]!.exId, session.startedAt, (session.kgs?.[i] ?? []).slice(0, -1));
+    const keep = Math.max(0, (session.sets?.[i] ?? 0) - 1);
+    syncLoad(day.items[i]!.exId, session.startedAt, (session.kgs?.[i] ?? []).slice(0, -1), session.sides?.[i]?.slice(0, keep));
     // The drops of the set being undone go with it.
     const { [(session.sets?.[i] ?? 0) - 1]: _undone, ...dropsKept } = session.drops?.[i] ?? {};
     setDropForm(null);
@@ -432,6 +449,7 @@ function TreinosPage() {
       drops: { ...session.drops, [i]: dropsKept },
       sets: { ...session.sets, [i]: Math.max(0, (session.sets?.[i] ?? 0) - 1) },
       kgs: { ...session.kgs, [i]: (session.kgs?.[i] ?? []).slice(0, -1) },
+      ...(session.sides?.[i] ? { sides: { ...session.sides, [i]: session.sides[i]!.slice(0, keep) } } : {}),
       repsDone: { ...session.repsDone, [i]: (session.repsDone?.[i] ?? []).slice(0, -1) },
       rir: { ...session.rir, [i]: (session.rir?.[i] ?? []).slice(0, Math.max(0, (session.sets?.[i] ?? 0) - 1)) },
       rest: undefined,
@@ -468,7 +486,7 @@ function TreinosPage() {
       const follow = <T,>(byItem: Record<number, T> | undefined) =>
         Object.fromEntries(order.flatMap((from, to) => (byItem?.[from] === undefined ? [] : [[to, byItem[from]]]))) as Record<number, T>;
       cancelRestPush();
-      setSession({ ...session, sets: follow(session.sets), kgs: follow(session.kgs), repsDone: follow(session.repsDone), rir: follow(session.rir), drops: follow(session.drops), later: session.later?.map((from) => order.indexOf(from)), rest: undefined });
+      setSession({ ...session, sets: follow(session.sets), kgs: follow(session.kgs), sides: follow(session.sides), repsDone: follow(session.repsDone), rir: follow(session.rir), drops: follow(session.drops), later: session.later?.map((from) => order.indexOf(from)), rest: undefined });
     }
     setHold(null);
     setDropForm(null);
@@ -515,7 +533,7 @@ function TreinosPage() {
     setHold(null);
     if (session && sessionIdx === active) {
       cancelRestPush();
-      setSession({ ...session, sets: shift(session.sets), kgs: shift(session.kgs), repsDone: shift(session.repsDone), rir: shift(session.rir), drops: shift(session.drops), later: session.later?.filter((j) => j !== i).map((j) => (j > i ? j - 1 : j)), rest: undefined });
+      setSession({ ...session, sets: shift(session.sets), kgs: shift(session.kgs), sides: shift(session.sides), repsDone: shift(session.repsDone), rir: shift(session.rir), drops: shift(session.drops), later: session.later?.filter((j) => j !== i).map((j) => (j > i ? j - 1 : j)), rest: undefined });
     }
     setPlan({ ...plan, days: plan.days.map((d, di) => (di === active ? { ...d, items: tidyCombos(d.items.filter((_, ii) => ii !== i)) } : d)) });
     setOpenItem(null);
@@ -776,9 +794,21 @@ function TreinosPage() {
           const advice = adviceFor(ex);
           const showAdvice = advice && advice.kind !== "manter" && kgsToday.length === 0;
           const advisedKg = showAdvice ? advice.kgFor(setsDone) : undefined;
+          const advisedSides = showAdvice ? advice.sidesFor?.(setsDone) : undefined;
           const lastKg = kgsToday.at(-1) ?? prev?.setKgs?.[setsDone] ?? latest?.kg;
+          // Per side (two dumbbells, two cables): a weight for each side, and the set counts their sum.
+          const perSide = isPerSide(ex);
+          const sidesToday = tracksSets ? session?.sides?.[i] ?? [] : doneEx?.setSides ?? [];
+          const lastSides: SidesKg | undefined = !perSide ? undefined
+            : sidesToday.at(-1) ?? (prev ? sidesOfSet(prev, setsDone) : undefined) ?? latest?.sides ?? (latest ? [latest.kg, latest.kg] : undefined);
+          const typedSides = sideInputs[ex.id] ?? {};
+          const leftText = (typedSides.l ?? (lastSides?.[0] != null ? kgInput(lastSides[0]) : "")).trim();
+          const rightText = (typedSides.r ?? (typedSides.l !== undefined ? typedSides.l : lastSides?.[1] != null ? kgInput(lastSides[1]) : "")).trim();
+          const parseKg = (text: string) => (text ? Number(text.replace(",", ".")) : null);
+          const setSide: SidesKg | null = perSide ? [parseKg(leftText), parseKg(rightText)] : null;
           const kgText = (loadInputs[ex.id] ?? (lastKg != null ? kgInput(lastKg) : "")).trim();
-          const setKg = kgText ? Number(kgText.replace(",", ".")) : null;
+          const setKg = setSide ? sideTotal(setSide) : kgText ? Number(kgText.replace(",", ".")) : null;
+          const setKgLabel = setKg === null || !Number.isFinite(setKg) ? null : setSide ? `${sidesText(setSide)} kg` : formatKg(setKg);
           // Empty reps means the plan target. Time-based work (plank) has no reps.
           const targetReps = repsCount(it.reps);
           const repsToday = tracksSets ? session?.repsDone?.[i] ?? [] : doneEx?.setReps ?? [];
@@ -787,6 +817,10 @@ function TreinosPage() {
           const typedReps = repsText ? Number(repsText) : undefined;
           const setReps = typedReps ?? targetReps;
           const onComplete = (count: number) => {
+            if (setSide?.some((kg) => kg !== null && (!Number.isFinite(kg) || kg < 0))) {
+              toast.error("Digite um peso válido em kg em cada lado");
+              return;
+            }
             if (setKg !== null && (!Number.isFinite(setKg) || setKg < 0)) {
               toast.error("Digite um peso válido em kg");
               return;
@@ -797,10 +831,11 @@ function TreinosPage() {
             }
             const reps = targetReps === null ? null : setReps;
             const rirLeft = targetReps === null ? null : rirInputs[ex.id] ?? null;
-            if (count === 1) return completeSets(i, setKg, reps, 1, rirLeft);
+            const side = setKg !== null ? setSide : null;
+            if (count === 1) return completeSets(i, setKg, reps, 1, rirLeft, side);
             // Marking several sets at once is easy to tap by mistake, so it asks first.
-            const detail = [setKg !== null ? formatKg(setKg) : "sem peso", reps !== null && reps !== undefined ? `${reps} repetições` : it.reps].join(" × ");
-            setConfirmAll({ name: ex.name, count, detail, run: () => completeSets(i, setKg, reps, count, rirLeft) });
+            const detail = [setKgLabel ?? "sem peso", reps !== null && reps !== undefined ? `${reps} repetições` : it.reps].join(" × ");
+            setConfirmAll({ name: ex.name, count, detail, run: () => completeSets(i, setKg, reps, count, rirLeft, side) });
           };
           const setsLeft = it.sets - setsDone;
           const suggestedHold = holdSeconds(it.reps);
@@ -898,16 +933,18 @@ function TreinosPage() {
                     total={it.sets}
                     done={setsDone}
                     onComplete={tracksSets && setsLeft > 0 && !holding ? () => onComplete(1) : undefined}
-                    completeHint={[setKg !== null && Number.isFinite(setKg) ? formatKg(setKg) : null, targetReps !== null && setReps !== undefined && Number.isFinite(setReps) ? `${setReps} reps` : null].filter(Boolean).join(" × ")}
+                    completeHint={[setKgLabel, targetReps !== null && setReps !== undefined && Number.isFinite(setReps) ? `${setReps} reps` : null].filter(Boolean).join(" × ")}
                     labels={Array.from({ length: it.sets }, (_, s) => {
                       if (targetReps === null) return it.reps;
                       if (s < setsDone) {
                         const kg = kgsToday[s];
                         const reps = repsOfSet(repsToday, s, it.reps);
-                        return kg != null ? `${kgNumber(kg)} × ${reps}` : `${reps} reps`;
+                        const sides = sidesToday[s];
+                        return sides ? `${sidesText(sides)} × ${reps}` : kg != null ? `${kgNumber(kg)} × ${reps}` : `${reps} reps`;
                       }
                       const lastKg = prev?.setKgs?.[s];
-                      return lastKg != null ? `últ. ${kgNumber(lastKg)} × ${repsOfSet(prev?.setReps, s, prev?.reps ?? it.reps)}` : `${targetReps} reps`;
+                      const lastSidesOf = prev?.setSides?.[s];
+                      return lastKg != null ? `últ. ${lastSidesOf ? sidesText(lastSidesOf) : kgNumber(lastKg)} × ${repsOfSet(prev?.setReps, s, prev?.reps ?? it.reps)}` : `${targetReps} reps`;
                     })}
                     caption={tracksSets ? undefined : doneEx ? `${setsDone} de ${it.sets} séries feitas` : `${it.sets} séries de ${it.reps}`}
                     rest={tracksSets && session?.rest?.item === i ? session.rest : undefined}
@@ -938,25 +975,39 @@ function TreinosPage() {
                 )}
                 <div className="mt-3 border-t border-border pt-3">
                   <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-xs">
-                    <span className="inline-flex items-center gap-2 font-bold text-muted-foreground">
-                      Carga usada
+                    <span className="inline-flex flex-wrap items-center gap-2 font-bold text-muted-foreground">
+                      <span className="whitespace-nowrap">Carga usada</span>
                       {showAdvice && (
                         <button
                           type="button"
                           disabled={advisedKg == null}
-                          onClick={() => advisedKg != null && setLoadInputs((inputs) => ({ ...inputs, [ex.id]: kgInput(advisedKg) }))}
-                          aria-label={advisedKg != null ? `Usar ${formatKg(advisedKg)} sugeridos` : undefined}
+                          onClick={() => {
+                            if (advisedSides) setSideInputs((inputs) => ({ ...inputs, [ex.id]: { l: advisedSides[0] == null ? "" : kgInput(advisedSides[0]), r: advisedSides[1] == null ? "" : kgInput(advisedSides[1]) } }));
+                            else if (advisedKg != null) setLoadInputs((inputs) => ({ ...inputs, [ex.id]: kgInput(advisedKg) }));
+                          }}
+                          aria-label={advisedSides ? `Usar ${sidesText(advisedSides)} kg sugeridos` : advisedKg != null ? `Usar ${formatKg(advisedKg)} sugeridos` : undefined}
                           className={`inline-flex items-center gap-0.5 rounded-full px-2 py-0.5 text-xs font-bold ${advice.kind === "subir" ? "bg-accent/15 text-accent" : "bg-destructive/10 text-destructive"}`}
                         >
                           {advice.kind === "subir" ? <TrendingUp className="h-3 w-3" /> : <TrendingDown className="h-3 w-3" />}
                           {advice.kind === "subir" ? "subir carga" : "reduzir carga"}
-                          {advisedKg != null && ` → ${formatKg(advisedKg)}`}
+                          {advisedSides ? ` → ${sidesText(advisedSides)} kg` : advisedKg != null && ` → ${formatKg(advisedKg)}`}
                         </button>
+                      )}
+                      {tracksSets && setsLeft > 0 && (
+                        <span role="group" aria-label="Como registrar a carga" className="inline-flex rounded-full bg-muted p-0.5 font-semibold">
+                          {([[false, "Único"], [true, "Por lado"]] as const).map(([value, label]) => (
+                            <button key={label} type="button" aria-pressed={perSide === value}
+                              onClick={() => setPerSidePref((all) => ({ ...all, [ex.id]: value }))}
+                              className={`min-h-7 rounded-full px-2.5 ${perSide === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+                              {label}
+                            </button>
+                          ))}
+                        </span>
                       )}
                     </span>
                     {latest && (
                       <button type="button" onClick={() => setDetail(ex)} className="inline-flex items-center gap-1 font-semibold text-primary">
-                        Última: {formatKg(latest.kg)}
+                        Última: {latest.sides ? `${sidesText(latest.sides)} kg` : formatKg(latest.kg)}
                         {variation !== null && variation !== 0 && (
                           <span className={variation > 0 ? "text-accent" : "text-destructive"}>
                             {variation > 0 ? <TrendingUp className="inline h-3.5 w-3.5" /> : <TrendingDown className="inline h-3.5 w-3.5" />} {variation > 0 ? "+" : ""}{variation.toLocaleString("pt-BR")} kg
@@ -965,7 +1016,23 @@ function TreinosPage() {
                       </button>
                     )}
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <div className={perSide ? "grid grid-cols-3 gap-2 sm:flex" : "flex flex-wrap gap-2"}>
+                    {perSide ? ([["l", "Esq.", "esquerdo", leftText], ["r", "Dir.", "direito", rightText]] as const).map(([side, short, long, text]) => (
+                      <div key={side} className="relative sm:w-28">
+                        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">{short}</span>
+                        <Input
+                          aria-label={`Carga do lado ${long} de ${ex.name} em kg`}
+                          inputMode="decimal"
+                          placeholder="12"
+                          value={sideInputs[ex.id]?.[side] ?? (side === "r" ? rightText : text)}
+                          onChange={(event) => setSideInputs((inputs) => ({ ...inputs, [ex.id]: { ...inputs[ex.id], [side]: event.target.value } }))}
+                          onKeyDown={(event) => event.key === "Enter" && tracksSets && setsLeft > 0 && onComplete(1)}
+                          onFocus={(event) => event.target.select()}
+                          className="pl-11 pr-8"
+                        />
+                        <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">kg</span>
+                      </div>
+                    )) : (
                     <div className="relative w-[calc(50%-0.25rem)] sm:w-28">
                       <Input
                         aria-label={`Carga de ${ex.name} em kg`}
@@ -979,8 +1046,9 @@ function TreinosPage() {
                       />
                       <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">kg</span>
                     </div>
+                    )}
                     {tracksSets && setsLeft > 0 && targetReps !== null && (
-                      <div className="relative w-[calc(50%-0.25rem)] sm:w-24">
+                      <div className={perSide ? "relative sm:w-24" : "relative w-[calc(50%-0.25rem)] sm:w-24"}>
                         <Input
                           aria-label={`Repetições na série ${setsDone + 1} de ${ex.name}`}
                           inputMode="numeric"
@@ -995,7 +1063,9 @@ function TreinosPage() {
                       </div>
                     )}
                   </div>
-                  {setKg !== null && Number.isFinite(setKg) && <PlatesLine ex={ex} kg={setKg} />}
+                  {setKg !== null && Number.isFinite(setKg) && (perSide
+                    ? <p className="mt-1.5 text-xs text-muted-foreground">Carga da série: <b className="tabular-nums text-foreground">{formatKg(setKg)}</b> (esquerdo + direito, é o que entra no volume)</p>
+                    : <PlatesLine ex={ex} kg={setKg} />)}
                   {showAdvice && <p className="mt-1.5 text-xs text-muted-foreground">{advice.reason}</p>}
                   {tracksSets && setsLeft > 0 && targetReps !== null && (() => {
                     const points = strengthHistory(workouts, ex.id);
@@ -1010,8 +1080,10 @@ function TreinosPage() {
                         <span className="font-bold">Semana {week.week} · {week.pct}%:</span> {rirText(week.rir)}.
                         {advice && !fresh ? null : kg ? (
                           <> Para {targetReps} repetições, cerca de{" "}
-                            <button type="button" onClick={() => setLoadInputs((inputs) => ({ ...inputs, [ex.id]: kgInput(kg) }))}
-                              className="-my-2 inline-flex min-h-9 items-center font-bold text-primary underline underline-offset-4">{formatKg(kg)}</button>
+                            <button type="button" onClick={() => perSide
+                                ? setSideInputs((inputs) => ({ ...inputs, [ex.id]: { l: kgInput(kg / 2), r: kgInput(kg / 2) } }))
+                                : setLoadInputs((inputs) => ({ ...inputs, [ex.id]: kgInput(kg) }))}
+                              className="-my-2 inline-flex min-h-9 items-center font-bold text-primary underline underline-offset-4">{formatKg(kg)}{perSide ? ` (${sidesText([kg / 2, kg / 2])} kg)` : ""}</button>
                             {ref?.fromTest ? " (pelo seu teste)" : ""}.</>
                         ) : <> Faça um treino com carga (ou o teste em Detalhes) para o app sugerir o peso.</>}
                       </div>
@@ -1862,10 +1934,12 @@ function formatDiff(kg: number) {
   return kg === 0 ? "igual" : `${kg > 0 ? "+" : "−"}${kgNumber(Math.abs(kg))} kg`;
 }
 
-function formatSetKgs(kgs: (number | null)[], setReps: SetValues, reps: string) {
+function formatSetKgs(kgs: (number | null)[], setReps: SetValues, reps: string, setSides?: (SidesKg | null)[]) {
   if (sumKg(kgs) === 0) return `${kgs.length} série(s) sem peso`;
-  if (repsCount(reps) === null) return `${kgs.map((kg) => (kg === null ? "—" : kgNumber(kg))).join(" · ")} kg`;
-  const sets = kgs.map((kg, j) => `${kg === null ? "—" : kgNumber(kg)}×${repsOfSet(setReps, j, reps)}`);
+  // A set logged per side shows both sides ("12 + 12"); the total after "=" is their sum.
+  const kgOf = (kg: number | null, j: number) => { const sides = setSides?.[j]; return sides ? `(${sidesText(sides)})` : kg === null ? "—" : kgNumber(kg); };
+  if (repsCount(reps) === null) return `${kgs.map(kgOf).join(" · ")} kg`;
+  const sets = kgs.map((kg, j) => `${kgOf(kg, j)}×${repsOfSet(setReps, j, reps)}`);
   return `${sets.join(" · ")} = ${formatKg(volume(kgs, setReps, reps))}`;
 }
 
@@ -1896,7 +1970,7 @@ function RecordExercises({ r, prs }: { r: WorkoutRecord; prs: Set<string> }) {
             <span className={`shrink-0 font-semibold tabular-nums ${e.setsDone >= e.setsPlanned ? "text-accent" : ""}`}>{e.setsDone}/{e.setsPlanned} séries</span>
           </div>
           <div className="text-xs tabular-nums text-muted-foreground">
-            {e.setKgs && sumKg(e.setKgs) > 0 ? formatSetKgs(e.setKgs, e.setReps, e.reps) : `${e.reps}${repsCount(e.reps) ? " reps" : ""}${e.kg !== undefined ? ` · carga ${formatKg(e.kg)}` : ""}`}
+            {e.setKgs && sumKg(e.setKgs) > 0 ? formatSetKgs(e.setKgs, e.setReps, e.reps, e.setSides) : `${e.reps}${repsCount(e.reps) ? " reps" : ""}${e.kg !== undefined ? ` · carga ${formatKg(e.kg)}` : ""}`}
           </div>
           {e.setDrops && Object.keys(e.setDrops).length > 0 && (
             <div className="text-xs tabular-nums text-accent">
