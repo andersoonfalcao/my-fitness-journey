@@ -248,6 +248,8 @@ export type SidesKg = [number | null, number | null];
 export type WorkoutSession = {
   dayName: string;
   startedAt: number;
+  /** Time spent finished by mistake before "Retomar treino": the clock and the saved duration leave it out. */
+  pausedMs?: number | undefined;
   /** Completed sets per plan item index of this day. */
   sets?: Record<number, number>;
   /** Weight of each completed set per plan item index (null = no weight, e.g. bodyweight). */

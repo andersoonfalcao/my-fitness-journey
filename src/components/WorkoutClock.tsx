@@ -8,11 +8,12 @@ export function formatDuration(ms: number) {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${String(m).padStart(2, "0")}:${s}`;
 }
 
-export function WorkoutClock({ startedAt, className }: { startedAt: number; className?: string }) {
+/** `pausedMs`: time the workout spent closed by mistake before being resumed; it does not count. */
+export function WorkoutClock({ startedAt, pausedMs = 0, className }: { startedAt: number; pausedMs?: number | undefined; className?: string }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, []);
-  return <div className={className} role="timer" aria-label="Tempo de treino">{formatDuration(now - startedAt)}</div>;
+  return <div className={className} role="timer" aria-label="Tempo de treino">{formatDuration(now - startedAt - pausedMs)}</div>;
 }
