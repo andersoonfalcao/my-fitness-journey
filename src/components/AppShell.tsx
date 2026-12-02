@@ -12,7 +12,7 @@ import { CoachChat } from "@/components/CoachChat";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { syncStrava } from "@/lib/strava";
-import { healthKey, isIos, runHealthShortcut, type HealthMonth } from "@/lib/health";
+import { isIos, runHealthShortcut, useLastHealthSend } from "@/lib/health";
 import { KEYS, today, useLocal, type Profile } from "@/lib/store";
 
 /** Leaves the calendar back to the screen it was opened from (or Hoje when opened directly). */
@@ -251,14 +251,14 @@ export function NeedProfile() {
 }
 
 /**
- * Next to the calendar, data only: on an iPhone whose Shortcut already sends Health data this month, runs it first
+ * Next to the calendar, data only: on an iPhone whose Shortcut sent Health data this month or last month, runs it first
  * (Mi Band), then brings Strava's new activities. Screens update live; new versions come by themselves or in Configurações.
  */
 function RefreshButton() {
   const uid = useAuth().user?.uid;
-  const [health] = useLocal<HealthMonth>(healthKey(today()), {});
-  // Only days the Shortcut sent (at > 0) count: a sleep typed in the app is no sign of the Shortcut.
-  const usesShortcut = isIos() && Object.values(health).some((d) => d.at > 0);
+  // Last month counts too: on the 1st this month is still empty and the Shortcut would never run again.
+  const lastSend = useLastHealthSend(today());
+  const usesShortcut = isIos() && lastSend > 0;
   const [busy, setBusy] = useState(false);
   const run = async () => {
     setBusy(true);

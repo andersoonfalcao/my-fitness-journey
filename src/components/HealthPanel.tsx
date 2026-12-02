@@ -3,15 +3,14 @@ import { Check, Copy, HeartPulse, KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { today, useLocal } from "@/lib/store";
-import { createHealthKey, DEFAULT_STEPS_GOAL, HEALTH_INGEST_URL, healthKey, healthStatus, revokeHealthKey, STEPS_GOAL_KEY, type HealthMonth } from "@/lib/health";
+import { createHealthKey, DEFAULT_STEPS_GOAL, HEALTH_INGEST_URL, healthStatus, revokeHealthKey, STEPS_GOAL_KEY, useLastHealthSend } from "@/lib/health";
 
 /** Configurações: the personal key and the steps of the iPhone Shortcut that brings Health (Mi Band) data. */
 export function HealthPanel() {
   const [status, setStatus] = useState<{ hasKey: boolean } | null>(null);
   const [key, setKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [month] = useLocal<HealthMonth>(healthKey(today()), {});
-  const last = Math.max(0, ...Object.values(month).map((d) => d.at));
+  const last = useLastHealthSend(today());
   const [stepsGoal, setStepsGoal] = useLocal<number>(STEPS_GOAL_KEY, DEFAULT_STEPS_GOAL);
   // Typed freely and saved on leaving the field, so clearing it to type a new number doesn't fight back.
   const [stepsDraft, setStepsDraft] = useState<string | null>(null);
