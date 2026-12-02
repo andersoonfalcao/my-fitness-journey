@@ -377,6 +377,15 @@
     -webkit-tap-highlight-color: transparent;
     /* No rubber band past the ends: on the iPhone it dragged the fixed tab bar up with the page. */
     overscroll-behavior-y: none;
+    /* The page is exactly the screen's width: nothing scrolls sideways, so there is no wider page to zoom out to. */
+    overflow-x: clip;
+    max-width: 100%;
+  }
+  html {
+    /* Scrolling only: no pinch or double-tap zoom anywhere in the app. */
+    touch-action: pan-x pan-y;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
   h1,
   h2,
@@ -497,4 +506,12 @@ html.theme-switching *::after {
 /* Focus mode in Treinos: the page behind the full-screen exercise stays still. */
 body:has(.focus-overlay) {
   overflow: hidden;
+}
+
+/* Sonner gives the toaster width: 100% on phones on top of its 16 px side offsets, which pushed toasts past the right
+   edge; the offsets alone set the width. */
+@media (max-width: 600px) {
+  [data-sonner-toaster][data-sonner-toaster] {
+    width: auto;
+  }
 }

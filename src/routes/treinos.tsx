@@ -591,11 +591,13 @@ function TreinosPage() {
       <h1 className="text-4xl font-extrabold">Treinos</h1>
 
       {/* The gym screen stays short: what was done (history, Strava, weekly sets) lives in its own tab. */}
-      <div className="grid grid-cols-4 gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="Treinos">
-        {([["treino", "Treino", {}], ["corrida", "Corrida", { aba: "corrida" }], ["cardio", "Cardio", { aba: "cardio" }], ["historico", `Histórico (${history.length})`, { aba: "historico" }]] as const).map(([value, label, search]) => (
+      {/* Each tab takes the width of its name, so "Histórico" and its count are never cut on a narrow phone. */}
+      <div className="flex gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="Treinos">
+        {([["treino", "Treino", {}], ["corrida", "Corrida", { aba: "corrida" }], ["cardio", "Cardio", { aba: "cardio" }], ["historico", "Histórico", { aba: "historico" }]] as const).map(([value, label, search]) => (
           <Link key={value} to="/treinos" search={search} replace role="tab" aria-selected={tab === value}
-            className={`truncate rounded-full px-1 py-2 text-center text-sm font-bold ${tab === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+            className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 py-2 text-center text-sm font-bold ${tab === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
             {label}
+            {value === "historico" && history.length > 0 && <span className="text-xs font-semibold tabular-nums opacity-70">{history.length}</span>}
           </Link>
         ))}
       </div>
@@ -670,8 +672,9 @@ function TreinosPage() {
             {viewingDone ? "Concluído hoje" : isCurrentClass ? `Aula ${classNumber}` : lockedToday && active === nextIdx ? "Próximo treino" : active < nextIdx ? "Já feito nesta sequência" : "Próximos treinos"} · {day.name}
           </div>
           <h2 className="mt-1 text-balance font-display text-xl font-bold leading-tight sm:text-3xl">{musclesOf(items.map((it) => it.exId))}</h2>
-          <p className="mt-1 flex flex-wrap items-center gap-x-1 text-sm"><span className="whitespace-nowrap text-muted-foreground">{items.length} exercícios ·</span>
-            <button type="button" onClick={() => setMethodOpen(true)} className="-my-2 inline-flex min-h-11 items-center gap-1 whitespace-nowrap font-semibold underline-offset-4 hover:underline">{plan.method}<Info className="h-4 w-4 text-accent" aria-label="Como o forma monta seu treino" /></button></p>
+          {/* The method's name flows after the count and wraps inside the card, however long it is. */}
+          <p className="mt-1 text-sm leading-snug"><span className="text-muted-foreground">{items.length} exercícios · </span>
+            <button type="button" onClick={() => setMethodOpen(true)} className="inline break-words py-1 text-left font-semibold underline-offset-4 hover:underline">{plan.method}<Info className="ml-1 inline h-4 w-4 align-[-3px] text-accent" aria-label="Como o forma monta seu treino" /></button></p>
           {openItem !== null && items[openItem] && (
             <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold">
               <span className="inline-block h-2.5 w-2.5 rounded-full bg-accent" />agora: {byId(items[openItem]!.exId).name}
