@@ -17,6 +17,7 @@ import { AppShell } from "@/components/AppShell";
 import { AuthGate } from "@/components/AuthGate";
 import { AuthProvider } from "@/lib/auth";
 import { registerServiceWorker } from "@/lib/offline";
+import { lockZoom } from "@/lib/viewport";
 import { Toaster } from "@/components/ui/sonner";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 
@@ -84,7 +85,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => ({
     meta: [
       { charSet: "utf-8" },
-      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      // Fixed to the phone's width: no zoom in or out (see lockZoom).
+      { name: "viewport", content: "width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" },
       { title: "forma — dieta, peso e treinos" },
       { name: "description", content: "Conte calorias e macros, acompanhe seu peso e receba um plano de treino personalizado." },
       { property: "og:type", content: "website" },
@@ -133,6 +135,7 @@ function RootComponent() {
   const { queryClient } = Route.useRouteContext();
 
   useEffect(registerServiceWorker, []);
+  useEffect(lockZoom, []);
 
   return (
     <QueryClientProvider client={queryClient}>

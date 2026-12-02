@@ -44,7 +44,7 @@ function ProgressPage() {
       <ConstancyMap planned={profile.days} />
       <WeightCard profile={profile} />
       <StrengthCard />
-      <nav aria-label="Mais sobre a sua evolução" className="grid gap-2 sm:grid-cols-2">
+      <nav aria-label="Mais sobre a sua evolução" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {([
           ["/fotos", Camera, "Fotos de progresso", "Antes e depois, lado a lado"],
           ["/semana", CalendarRange, "Resumo da semana", "Números e comentário da IA"],
