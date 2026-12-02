@@ -35,7 +35,7 @@ export function WorkoutNow({ session, plan }: { session: WorkoutSession; plan: P
       <div className="mt-4 grid grid-cols-2 gap-3">
         <div className="flex min-w-0 flex-col rounded-2xl bg-muted px-4 py-3">
           <span className="type-overline text-muted-foreground">Tempo</span>
-          <WorkoutClock startedAt={session.startedAt} className="type-number text-3xl leading-tight" />
+          <WorkoutClock startedAt={session.startedAt} pausedMs={session.pausedMs} className="type-number text-3xl leading-tight" />
         </div>
         {items.length > 0 && (
           <div className="flex min-w-0 flex-col rounded-2xl bg-muted px-4 py-3">

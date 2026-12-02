@@ -393,7 +393,7 @@ function TreinosPage() {
       dayName: finishDay.name,
       startedAt: session?.startedAt,
       finishedAt,
-      durationMs: session ? finishedAt - session.startedAt : undefined,
+      durationMs: session ? finishedAt - session.startedAt - (session.pausedMs ?? 0) : undefined,
       exercises: finishDay.items.map((it, i) => {
         const ex = byId(it.exId);
         // Only loads logged during this session belong to this workout.
@@ -433,6 +433,59 @@ function TreinosPage() {
     setRepsInputs({});
     setRirInputs({});
     setSession(null);
+  };
+
+  /**
+   * "Retomar treino": a workout finished by mistake goes back to being the one in progress, with the sets, weights and
+   * reps it had. Its record and its "done today" mark are taken off, and the clock carries on from the time it showed
+   * when it was finished: the minutes it spent closed do not count.
+   */
+  const resumeWorkout = (record: WorkoutRecord) => {
+    const d = plan.days.findIndex((x) => x.name === record.dayName);
+    if (d < 0 || session) return;
+    const items = plan.days[d]!.items;
+    const sets: Record<number, number> = {}, kgs: Record<number, (number | null)[]> = {}, repsDone: Record<number, (number | null)[]> = {};
+    const rir: Record<number, (number | null)[]> = {}, sides: Record<number, (SidesKg | null)[]> = {}, drops: Record<number, Record<number, DropSet[]>> = {};
+    const later: number[] = [];
+    const used = new Set<number>();
+    items.forEach((it, i) => {
+      // Same place in the list first; a plan edited since then still finds the exercise by its id.
+      const k = record.exercises[i]?.exId === it.exId && !used.has(i) ? i : record.exercises.findIndex((e, j) => e.exId === it.exId && !used.has(j));
+      if (k < 0) return;
+      used.add(k);
+      const e = record.exercises[k]!;
+      const n = Math.min(e.setsDone, it.sets);
+      if (n > 0) {
+        sets[i] = n;
+        kgs[i] = (e.setKgs ?? []).slice(0, n);
+        repsDone[i] = (e.setReps ?? []).slice(0, n);
+        if (e.setRir) rir[i] = e.setRir.slice(0, n);
+        if (e.setSides) sides[i] = e.setSides.slice(0, n);
+        if (e.setDrops) drops[i] = e.setDrops;
+      }
+      if (e.skipped) later.push(i);
+    });
+    const now = Date.now();
+    const startedAt = record.startedAt ?? record.finishedAt;
+    const ranMs = record.durationMs ?? 0;
+    setHistory((records) => records.filter((r) => r.id !== record.id));
+    // Only the last "done" mark of this workout today goes, so the sequence stays where it was.
+    setDone((list) => {
+      const key = `${record.date}|${record.dayName}`;
+      const at = list.lastIndexOf(key);
+      return at < 0 ? list : [...list.slice(0, at), ...list.slice(at + 1)];
+    });
+    setSession({
+      dayName: record.dayName, startedAt, pausedMs: Math.max(0, now - startedAt - ranMs), sets, kgs, repsDone, rir,
+      ...(Object.keys(sides).length ? { sides } : {}),
+      ...(Object.keys(drops).length ? { drops } : {}),
+      ...(later.length ? { later } : {}),
+    });
+    setFeelAsk(null);
+    setDayIdx(null);
+    const nextJ = items.findIndex((it, i) => (sets[i] ?? 0) < it.sets && !later.includes(i));
+    setOpenItem(nextJ >= 0 ? nextJ : null);
+    toast.success(`${record.dayName} retomado: o tempo continua de ${formatDuration(ranMs)}`);
   };
 
   const undoSet = (i: number) => {
@@ -690,7 +743,7 @@ function TreinosPage() {
             {/* The name gives way when space is short (a clock past one hour, the rest on screen); the clock never wraps. */}
             <div className="min-w-0 flex-1">
               <div className="type-overline truncate text-muted-foreground">{session.dayName} em andamento</div>
-              <WorkoutClock startedAt={session.startedAt} className="type-number whitespace-nowrap text-2xl leading-tight" />
+              <WorkoutClock startedAt={session.startedAt} pausedMs={session.pausedMs} className="type-number whitespace-nowrap text-2xl leading-tight" />
             </div>
             {session.rest && <RestChip endsAt={session.rest.endsAt} item={session.rest.item} />}
             {sessionIdx === active && (
@@ -729,6 +782,12 @@ function TreinosPage() {
           <p className="mt-3 text-sm text-muted-foreground">
             Musculação de hoje está feita. O próximo da sequência, <b className="text-foreground">{plan.days[nextIdx]!.name}</b>, libera amanhã. O cardio continua liberado.
           </p>
+          {doneRecord && doneRecord.date === today() && (
+            <button type="button" onClick={() => { if (confirm(`Retomar o ${doneRecord.dayName}? Ele volta a ficar em andamento com as séries que você já fez, e o tempo continua de ${doneRecord.durationMs !== undefined ? formatDuration(doneRecord.durationMs) : "onde parou"}.`)) resumeWorkout(doneRecord); }}
+              className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border border-input bg-card px-3 py-2 text-sm font-bold">
+              <RotateCcw className="h-4 w-4" />Concluí sem querer · Retomar treino
+            </button>
+          )}
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button type="button" onClick={() => { setDayIdx(nextIdx); setOpenItem(null); }} className="min-h-11 rounded-full border border-input bg-card px-3 py-2 text-sm font-bold">Ver o próximo</button>
             <Link to="/treinos" search={{ aba: "cardio" }} replace className="inline-flex min-h-11 items-center justify-center rounded-full bg-primary px-3 py-2 text-sm font-bold text-primary-foreground">Fazer cardio</Link>
@@ -1261,7 +1320,7 @@ function TreinosPage() {
         <div className="dark fixed inset-x-0 top-0 z-50 bg-background/95 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-foreground backdrop-blur-xl">
           <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
             <Button variant="ghost" size="sm" onClick={() => toggleFocus(false)}><Minimize2 />Sair do foco</Button>
-            <WorkoutClock startedAt={session.startedAt} className="type-number text-lg tabular-nums" />
+            <WorkoutClock startedAt={session.startedAt} pausedMs={session.pausedMs} className="type-number text-lg tabular-nums" />
             {session.rest && session.rest.endsAt > Date.now()
               ? <RestChip endsAt={session.rest.endsAt} item={session.rest.item} />
               : <span className="min-w-16 text-right text-sm font-semibold tabular-nums text-muted-foreground">{openItem! + 1} de {day.items.length}</span>}
@@ -1286,6 +1345,7 @@ function TreinosPage() {
         </nav>
       )}
       <WorkoutComplete ask={feelAsk}
+        onResume={() => { const r = feelAsk && history.find((x) => x.id === feelAsk.id); if (r) resumeWorkout(r); }}
         onClose={(feel, share) => {
           if (!feelAsk) return;
           if (feel) setHistory((records) => records.map((r) => (r.id === feelAsk.id ? { ...r, feel } : r)));
@@ -1867,9 +1927,11 @@ type FinishSummary = { durationMs: number | null; setsDone: number; setsPlanned:
  * Full screen right after a workout is saved: time, sets, volume, the records of the day and the comparison with
  * last time; then "how did it feel?" (goes into the record and feeds the day and week reviews) and sharing.
  */
-function WorkoutComplete({ ask, onClose }: {
+function WorkoutComplete({ ask, onClose, onResume }: {
   ask: { dayName: string; summary: FinishSummary } | null;
   onClose: (feel: WorkoutFeel | null, share: boolean) => void;
+  /** Concluded by mistake: back to the workout in progress, with its sets and its clock. */
+  onResume: () => void;
 }) {
   const [feel, setFeel] = useState<WorkoutFeel | null>(null);
   useEffect(() => { if (ask) setFeel(null); }, [ask]);
@@ -1925,6 +1987,7 @@ function WorkoutComplete({ ask, onClose }: {
             <div className="mt-auto grid gap-2 pt-6">
               <Button size="lg" onClick={() => onClose(feel, true)}><Share2 />Compartilhar</Button>
               <Button size="lg" variant="ghost" onClick={() => onClose(feel, false)}>Fechar</Button>
+              <Button size="lg" variant="ghost" className="text-muted-foreground" onClick={onResume}><RotateCcw />Concluí sem querer · Retomar</Button>
             </div>
           </div>
         )}
