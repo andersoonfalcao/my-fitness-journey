@@ -55,6 +55,7 @@ export function RunCoach() {
   const [view, setView] = useState<"hoje" | "semana" | "plano" | "progresso">("hoje");
   const [picking, setPicking] = useState(false);
   const [guided, setGuided] = useState<RunWorkout | null>(null);
+  const [finishedRuns, setFinishedRuns] = useLocal<Record<string, GuidedFinish>>(RUN_FINISHED_KEY, {});
   const t = today();
 
   const plan = useMemo(() => (config ? buildPlan(config) : []), [config]);
@@ -102,12 +103,13 @@ export function RunCoach() {
         </Callout>
       )}
 
-      {view === "hoje" && <TodayView plan={plan} runs={runs} paces={paces} onStart={setGuided} finished={finished} onNew={() => setPicking(true)} />}
-      {view === "semana" && <WeekView week={week ?? plan[0] ?? null} runs={runs} paces={paces} onStart={setGuided} />}
+      {view === "hoje" && <TodayView plan={plan} runs={runs} paces={paces} onStart={setGuided} finished={finished} onNew={() => setPicking(true)} guidedToday={finishedRuns[t] ?? null} />}
+      {view === "semana" && <WeekView week={week ?? plan[0] ?? null} runs={runs} paces={paces} onStart={setGuided} guidedToday={finishedRuns[t] ?? null} />}
       {view === "plano" && <PlanView plan={plan} runs={runs} paces={paces} config={config} />}
       {view === "progresso" && <ProgressView plan={plan} runs={runs} paces={paces} config={config} />}
 
-      {guided && <GuidedRun workout={guided} paces={paces} onClose={() => setGuided(null)} />}
+      {guided && <GuidedRun workout={guided} paces={paces} onClose={() => setGuided(null)}
+        onFinish={(r) => setFinishedRuns((prev) => Object.fromEntries([...Object.entries(prev ?? {}).filter(([d]) => d >= addDays(t, -13)), [r.date, r]]))} />}
     </div>
   );
 }
@@ -259,7 +261,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 // ── Today ───────────────────────────────────────────────────────────────────
-function TodayView({ plan, runs, paces, onStart, finished, onNew }: { plan: RunWeek[]; runs: StravaActivity[]; paces: Paces; onStart: (w: RunWorkout) => void; finished: boolean; onNew: () => void }) {
+function TodayView({ plan, runs, paces, onStart, finished, onNew, guidedToday }: { plan: RunWeek[]; runs: StravaActivity[]; paces: Paces; onStart: (w: RunWorkout) => void; finished: boolean; onNew: () => void; guidedToday: GuidedFinish | null }) {
   const t = today();
   if (finished) {
     return <EmptyState icon={Check} title="Plano concluído" action={<Button onClick={onNew}>Escolher o próximo objetivo</Button>}>Seu último treino foi o teste. Escolha um novo objetivo e os ritmos partem do seu tempo atual.</EmptyState>;
@@ -269,13 +271,34 @@ function TodayView({ plan, runs, paces, onStart, finished, onNew }: { plan: RunW
   const todays = matches.find((m) => m.workout.date === t);
   const next = nextWorkout(plan, t);
   const lastDone = [...matches].reverse().find((m) => m.activity && m.workout.date <= t);
-  const shown = todays && todays.status !== "done" && todays.status !== "partial" ? todays.workout : todays ? null : next;
+  // Today's workout is closed once Strava has the run, or once the guided run reached its last step (Strava can take a while).
+  const todayDone = !!todays && (todays.status === "done" || todays.status === "partial" || !!guidedToday);
+  const shown = todays ? (todayDone ? null : todays.workout) : next;
+  const after = nextWorkout(plan, addDays(t, 1));
 
   return (
     <div className="space-y-4">
+      {todayDone && (
+        <Card variant="highlight" padding="sm">
+          <div className="flex items-center gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-brand-soft text-accent"><Check className="h-5 w-5" /></span>
+            <div className="min-w-0">
+              <p className="font-semibold">Treino concluído</p>
+              <p className="text-sm text-muted-foreground">{todays!.workout.title}</p>
+            </div>
+          </div>
+          {guidedToday && !todays!.activity && (
+            <p className="mt-3 text-sm text-muted-foreground">
+              Guiado pelo Forma: {clock(guidedToday.seconds)}{guidedToday.meters > 50 ? ` · ${fmtKm(Math.round(guidedToday.meters / 100) / 10)} pelo GPS` : guidedToday.treadmill ? " na esteira" : ""}. Quando a corrida chegar do Strava, a distância e o ritmo aparecem aqui.
+            </p>
+          )}
+          <p className="mt-3 rounded-2xl bg-muted px-3 py-2.5 text-sm text-muted-foreground">
+            {after ? `Próximo treino: ${longDate(after.date)}, ${after.title.toLowerCase()}.` : "Esse era o último treino do plano."} Hoje é descanso: beba água e durma bem.
+          </p>
+        </Card>
+      )}
       {todays?.activity && <DoneCard match={todays} />}
-      {shown ? <WorkoutCard workout={shown} paces={paces} isToday={shown.date === t} onStart={() => onStart(shown)} />
-        : <Card padding="sm"><p className="font-semibold">Treino de hoje feito.</p><p className="text-sm text-muted-foreground">{next && next.date !== t ? `Próximo: ${longDate(next.date)}, ${next.title.toLowerCase()}.` : "Descanse e beba água."}</p></Card>}
+      {shown && <WorkoutCard workout={shown} paces={paces} isToday={shown.date === t} onStart={() => onStart(shown)} />}
       {!todays?.activity && lastDone && <DoneCard match={lastDone} />}
       {shown && shown.date !== t && <p className="text-sm text-muted-foreground">Hoje não tem corrida no plano. Se correr mesmo assim, o Forma encaixa a corrida no treino mais próximo da semana.</p>}
     </div>
@@ -337,7 +360,7 @@ function StatusBadge({ status }: { status: RunMatch["status"] }) {
 }
 
 // ── Week ────────────────────────────────────────────────────────────────────
-function WeekView({ week, runs, paces, onStart }: { week: RunWeek | null; runs: StravaActivity[]; paces: Paces; onStart: (w: RunWorkout) => void }) {
+function WeekView({ week, runs, paces, onStart, guidedToday }: { week: RunWeek | null; runs: StravaActivity[]; paces: Paces; onStart: (w: RunWorkout) => void; guidedToday: GuidedFinish | null }) {
   const t = today();
   if (!week) return null;
   const matches = matchWeek(week, runs, t, paces);
@@ -372,7 +395,8 @@ function WeekView({ week, runs, paces, onStart }: { week: RunWeek | null; runs: 
                 {m.activity ? `Strava: ${fmtKm(m.activity.distanceM / 1000)} · ${formatPace(m.activity.movingS / (m.activity.distanceM / 1000))} /km` : m.workout.steps.map((s) => s.label).slice(0, 2).join(" · ")}
               </p>
             </div>
-            {m.status === "today" ? <Button size="sm" onClick={() => onStart(m.workout)}><Play /> Correr</Button> : <StatusBadge status={m.status} />}
+            {m.status === "today" && guidedToday ? <Badge variant="success"><Check /> Concluído</Badge>
+              : m.status === "today" ? <Button size="sm" onClick={() => onStart(m.workout)}><Play /> Correr</Button> : <StatusBadge status={m.status} />}
           </div>
         );
       })}
@@ -563,7 +587,7 @@ type Fix = { lat: number; lng: number; t: number };
  * and the live pace, with a spoken cue at each change. GPS only runs while the screen is on, so the screen is kept on.
  * Nothing is saved here: the run recorded on Strava is what marks the workout as done.
  */
-function GuidedRun({ workout, paces, onClose }: { workout: RunWorkout; paces: Paces; onClose: () => void }) {
+function GuidedRun({ workout, paces, onClose, onFinish }: { workout: RunWorkout; paces: Paces; onClose: () => void; onFinish: (r: GuidedFinish) => void }) {
   // Treadmill: no GPS, so distance steps become time at the target pace, and the target is shown as belt speed.
   const [treadmill, setTreadmill] = useState(() => { try { return localStorage.getItem(TREADMILL_KEY) === "1"; } catch { return false; } });
   const segments = useMemo(() => {
@@ -592,6 +616,14 @@ function GuidedRun({ workout, paces, onClose }: { workout: RunWorkout; paces: Pa
   const [spotify] = useLocal<SpotifyAuth | null>(SPOTIFY_KEY, null);
   const seg: RunSegment | undefined = segments[index];
   const done = index >= segments.length;
+
+  // Reaching the last step closes today's workout, so it can't be started again the same day.
+  const saved = useRef(false);
+  useEffect(() => {
+    if (!done || saved.current || total === 0) return;
+    saved.current = true;
+    onFinish({ date: today(), title: workout.title, seconds: total, meters: Math.round(totalM), treadmill });
+  }, [done, total, totalM, treadmill, workout.title, onFinish]);
 
   // Clock.
   useEffect(() => {
@@ -748,6 +780,9 @@ function GuidedRun({ workout, paces, onClose }: { workout: RunWorkout; paces: Pa
 }
 
 const TREADMILL_KEY = "forma.run.treadmill";
+/** Guided runs that reached their last step, by day (kept two weeks), so today's workout shows as done before Strava syncs. */
+const RUN_FINISHED_KEY = "forma.run.finished";
+type GuidedFinish = { date: string; title: string; seconds: number; meters: number; treadmill: boolean };
 
 /** Pace to hold on a segment (s/km): the middle of its range, or an easy jog/walk for recoveries. */
 const segmentPace = (s: RunSegment, p: Paces) => (s.pace ? (s.pace[0] + s.pace[1]) / 2 : s.zone === "walk" ? 600 : p.easySlow * 1.1);
