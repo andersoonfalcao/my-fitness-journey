@@ -31,6 +31,23 @@ export function useHealthDay(date: string) {
   return month[date] ?? null;
 }
 
+/** The month before `date`'s, as a date in it (for healthKey). */
+const monthBefore = (date: string) => {
+  const d = new Date(`${date.slice(0, 7)}-01T12:00:00`);
+  d.setDate(0);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+};
+
+/**
+ * When the Shortcut last sent data (ms), looking at this month and the one before so a new month doesn't look like
+ * the Shortcut was never used. 0 when it never sent. Sleep typed in the app (at 0) doesn't count.
+ */
+export function useLastHealthSend(date: string) {
+  const [thisMonth] = useLocal<HealthMonth>(healthKey(date), {});
+  const [prevMonth] = useLocal<HealthMonth>(healthKey(monthBefore(date)), {});
+  return Math.max(0, ...[...Object.values(prevMonth), ...Object.values(thisMonth)].map((d) => d.at ?? 0));
+}
+
 /** Daily steps goal, set in Configurações → Saúde do iPhone. */
 export const STEPS_GOAL_KEY = "forma.stepsgoal";
 export const DEFAULT_STEPS_GOAL = 8000;
