@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, Pause, Play, SkipForward, Target, TrendingUp, X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { Check, ChevronDown, Music, Pause, Play, SkipForward, Target, TrendingUp, X } from "lucide-react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,9 @@ import {
   planLength, recentWeeklyKm, RUN_GOALS, RUN_PLAN_KEY, segmentsOf, vdotOf, weekOf, ZONE_LABEL,
   type Paces, type RunGoalId, type RunMatch, type RunPlanConfig, type RunSegment, type RunWeek, type RunWorkout, type Zone,
 } from "@/lib/running";
+import { SpotifyBar } from "@/components/SpotifyPlayer";
 import { StravaActivityDialog } from "@/components/StravaActivityDialog";
+import { SPOTIFY_KEY, type SpotifyAuth } from "@/lib/spotify";
 import { stravaKey, syncStrava, type StravaActivity } from "@/lib/strava";
 import { today, useLocal } from "@/lib/store";
 import { speak, unlockVoice } from "@/lib/voice";
@@ -586,6 +589,7 @@ function GuidedRun({ workout, paces, onClose }: { workout: RunWorkout; paces: Pa
   const lastPaceCue = useRef(0);
   useWakeLock(running);
 
+  const [spotify] = useLocal<SpotifyAuth | null>(SPOTIFY_KEY, null);
   const seg: RunSegment | undefined = segments[index];
   const done = index >= segments.length;
 
@@ -675,6 +679,14 @@ function GuidedRun({ workout, paces, onClose }: { workout: RunWorkout; paces: Pa
         <div className="min-w-0"><Eyebrow>Correr agora</Eyebrow><p className="truncate font-semibold">{workout.title}</p></div>
         <Button variant="ghost" size="icon" aria-label="Fechar" onClick={() => { if (total > 0 && !done) toast("Treino guiado encerrado. A corrida no Strava continua valendo."); onClose(); }}><X /></Button>
       </div>
+      {/* Music: the same Spotify remote as the gym workout (plays in the Spotify app); a link to connect it otherwise. */}
+      {spotify?.refresh ? (
+        <SpotifyBar className="mx-4" />
+      ) : (
+        <Link to="/configuracoes" className="mx-4 flex min-h-11 items-center gap-2 rounded-2xl bg-muted px-3 text-sm text-muted-foreground">
+          <Music className="h-4 w-4 shrink-0" aria-hidden /> Conecte o Spotify em Configurações para controlar a música aqui
+        </Link>
+      )}
 
       <div className="flex flex-1 flex-col items-center justify-center gap-5 px-6 text-center">
         {done ? (
