@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronDown, Music, Pause, Play, SkipForward, Target, TrendingUp, X } from "lucide-react";
+import { CalendarClock, Check, ChevronDown, Minus, Music, Pause, Play, Plus, SkipForward, Target, TrendingUp, X } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -9,8 +10,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ProgressBar } from "@/components/ui/meter";
 import { useAuth } from "@/lib/auth";
 import {
-  addDays, baseWeeksFor, buildPlan, estimateVdot, fmtKm, formatPace, goalById, gpsDistance, isRun, matchWeek, mondayOf, nextWorkout, pacesFor,
-  planLength, recentWeeklyKm, RUN_GOALS, RUN_PLAN_KEY, segmentsOf, vdotOf, weekOf, ZONE_LABEL,
+  addDays, baseWeeksFor, buildPlan, estimateVdot, fmtKm, formatPace, goalById, gpsDistance, isRun, matchWeek, mondayOf, moveWorkout, nextWorkout, pacesFor,
+  planLength, recentWeeklyKm, RUN_GOALS, RUN_PLAN_KEY, segmentsOf, setWeekdays, vdotForPace, vdotOf, weekdaysFor, weekOf, ZONE_LABEL, zonePace,
   type Paces, type RunGoalId, type RunMatch, type RunPlanConfig, type RunSegment, type RunWeek, type RunWorkout, type Zone,
 } from "@/lib/running";
 import { SpotifyBar } from "@/components/SpotifyPlayer";
@@ -55,6 +56,7 @@ export function RunCoach() {
   const [view, setView] = useState<"hoje" | "semana" | "plano" | "progresso">("hoje");
   const [picking, setPicking] = useState(false);
   const [guided, setGuided] = useState<RunWorkout | null>(null);
+  const [moving, setMoving] = useState<RunWorkout | null>(null);
   const [finishedRuns, setFinishedRuns] = useLocal<Record<string, GuidedFinish>>(RUN_FINISHED_KEY, {});
   const t = today();
 
@@ -103,12 +105,16 @@ export function RunCoach() {
         </Callout>
       )}
 
-      {view === "hoje" && <TodayView plan={plan} runs={runs} paces={paces} onStart={setGuided} finished={finished} onNew={() => setPicking(true)} guidedToday={finishedRuns[t] ?? null} />}
-      {view === "semana" && <WeekView week={week ?? plan[0] ?? null} runs={runs} paces={paces} onStart={setGuided} guidedToday={finishedRuns[t] ?? null} />}
+      {view === "hoje" && <TodayView plan={plan} runs={runs} paces={paces} onStart={setGuided} onMove={setMoving} finished={finished} onNew={() => setPicking(true)} guidedToday={finishedRuns[t] ?? null} />}
+      {view === "semana" && <WeekView week={week ?? plan[0] ?? null} runs={runs} paces={paces} onStart={setGuided} onMove={setMoving} guidedToday={finishedRuns[t] ?? null} />}
       {view === "plano" && <PlanView plan={plan} runs={runs} paces={paces} config={config} />}
       {view === "progresso" && <ProgressView plan={plan} runs={runs} paces={paces} config={config} />}
 
-      {guided && <GuidedRun workout={guided} paces={paces} onClose={() => setGuided(null)}
+      {moving && <MoveDay workout={moving} plan={plan} config={config} onClose={() => setMoving(null)}
+        onSave={(c, label) => { setConfig(c); setMoving(null); toast.success(label); }} />}
+
+      {guided && <GuidedRun workout={guided} paces={paces} vdot={config.vdot} onClose={() => setGuided(null)}
+        onPaces={(vdot) => setConfig((prev) => (prev ? { ...prev, vdot } : prev))}
         onFinish={(r) => setFinishedRuns((prev) => Object.fromEntries([...Object.entries(prev ?? {}).filter(([d]) => d >= addDays(t, -13)), [r.date, r]]))} />}
     </div>
   );
@@ -261,7 +267,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 // ── Today ───────────────────────────────────────────────────────────────────
-function TodayView({ plan, runs, paces, onStart, finished, onNew, guidedToday }: { plan: RunWeek[]; runs: StravaActivity[]; paces: Paces; onStart: (w: RunWorkout) => void; finished: boolean; onNew: () => void; guidedToday: GuidedFinish | null }) {
+function TodayView({ plan, runs, paces, onStart, onMove, finished, onNew, guidedToday }: { plan: RunWeek[]; runs: StravaActivity[]; paces: Paces; onStart: (w: RunWorkout) => void; onMove: (w: RunWorkout) => void; finished: boolean; onNew: () => void; guidedToday: GuidedFinish | null }) {
   const t = today();
   if (finished) {
     return <EmptyState icon={Check} title="Plano concluído" action={<Button onClick={onNew}>Escolher o próximo objetivo</Button>}>Seu último treino foi o teste. Escolha um novo objetivo e os ritmos partem do seu tempo atual.</EmptyState>;
@@ -298,20 +304,22 @@ function TodayView({ plan, runs, paces, onStart, finished, onNew, guidedToday }:
         </Card>
       )}
       {todays?.activity && <DoneCard match={todays} />}
-      {shown && <WorkoutCard workout={shown} paces={paces} isToday={shown.date === t} onStart={() => onStart(shown)} />}
+      {shown && <WorkoutCard workout={shown} paces={paces} isToday={shown.date === t} onStart={() => onStart(shown)} onMove={() => onMove(shown)} />}
       {!todays?.activity && lastDone && <DoneCard match={lastDone} />}
       {shown && shown.date !== t && <p className="text-sm text-muted-foreground">Hoje não tem corrida no plano. Se correr mesmo assim, o Forma encaixa a corrida no treino mais próximo da semana.</p>}
     </div>
   );
 }
 
-function WorkoutCard({ workout, paces, isToday, onStart }: { workout: RunWorkout; paces: Paces; isToday: boolean; onStart: () => void }) {
+function WorkoutCard({ workout, paces, isToday, onStart, onMove }: { workout: RunWorkout; paces: Paces; isToday: boolean; onStart: () => void; onMove: () => void }) {
   const range = workout.zone === "E" ? `${formatPace(paces.E)}–${formatPace(paces.easySlow)}` : workout.zone === "walk" ? "—" : formatPace(paces[workout.zone]);
   return (
     <Card variant="highlight" padding="sm">
       <div className="flex flex-wrap items-center gap-1.5">
         <Badge variant={ZONE_BADGE[workout.zone]}>Zona {ZONE_LABEL[workout.zone].toLowerCase()}</Badge>
         <Badge variant="outline">{isToday ? "Hoje" : longDate(workout.date)}</Badge>
+        {workout.planned && <Badge variant="secondary">Mudado de {dayName(workout.planned).toLowerCase()}</Badge>}
+        <Button variant="ghost" size="sm" className="ml-auto" onClick={onMove}><CalendarClock /> Mudar dia</Button>
       </div>
       <h3 className="type-h3 mt-2">{workout.title}</h3>
       <div className="mt-3 grid grid-cols-3 gap-2">
@@ -330,6 +338,7 @@ function WorkoutCard({ workout, paces, isToday, onStart }: { workout: RunWorkout
       </ol>
       <p className="mt-2 rounded-2xl bg-muted px-3 py-2.5 text-sm text-muted-foreground"><b className="text-foreground">Por quê:</b> {workout.why}</p>
       {isToday && <Button className="mt-3 w-full" size="lg" onClick={onStart}><Play /> Correr agora</Button>}
+      {!isToday && <Button variant="outline" className="mt-3 w-full" onClick={onMove}><CalendarClock /> Correr em outro dia</Button>}
     </Card>
   );
 }
@@ -360,7 +369,7 @@ function StatusBadge({ status }: { status: RunMatch["status"] }) {
 }
 
 // ── Week ────────────────────────────────────────────────────────────────────
-function WeekView({ week, runs, paces, onStart, guidedToday }: { week: RunWeek | null; runs: StravaActivity[]; paces: Paces; onStart: (w: RunWorkout) => void; guidedToday: GuidedFinish | null }) {
+function WeekView({ week, runs, paces, onStart, onMove, guidedToday }: { week: RunWeek | null; runs: StravaActivity[]; paces: Paces; onStart: (w: RunWorkout) => void; onMove: (w: RunWorkout) => void; guidedToday: GuidedFinish | null }) {
   const t = today();
   if (!week) return null;
   const matches = matchWeek(week, runs, t, paces);
@@ -386,6 +395,7 @@ function WeekView({ week, runs, paces, onStart, guidedToday }: { week: RunWeek |
             </div>
           );
         }
+        const movable = !m.activity && !(m.status === "today" && guidedToday);
         return (
           <div key={d} className={`grid grid-cols-[40px_1fr_auto] items-center gap-3 rounded-3xl border bg-card px-4 py-3 ${d === t ? "border-brand ring-1 ring-brand" : "border-border"}`}>
             <DayLabel date={d} />
@@ -394,6 +404,11 @@ function WeekView({ week, runs, paces, onStart, guidedToday }: { week: RunWeek |
               <p className="truncate text-xs text-muted-foreground">
                 {m.activity ? `Strava: ${fmtKm(m.activity.distanceM / 1000)} · ${formatPace(m.activity.movingS / (m.activity.distanceM / 1000))} /km` : m.workout.steps.map((s) => s.label).slice(0, 2).join(" · ")}
               </p>
+              {movable && (
+                <button type="button" onClick={() => onMove(m.workout)} className="mt-1 inline-flex min-h-8 items-center gap-1 text-xs font-semibold text-accent">
+                  <CalendarClock className="h-3.5 w-3.5" aria-hidden /> {m.workout.planned ? `Mudado de ${dayName(m.workout.planned).toLowerCase()} · mudar` : "Mudar dia"}
+                </button>
+              )}
             </div>
             {m.status === "today" && guidedToday ? <Badge variant="success"><Check /> Concluído</Badge>
               : m.status === "today" ? <Button size="sm" onClick={() => onStart(m.workout)}><Play /> Correr</Button> : <StatusBadge status={m.status} />}
@@ -579,6 +594,77 @@ function WeekDetail({ start, plan, runs, paces, onOpen, onClose }: { start: stri
   );
 }
 
+// ── Move a workout ──────────────────────────────────────────────────────────
+const WEEKDAY_FULL = ["segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo"];
+const weekdayIndex = (date: string) => (new Date(`${date}T12:00:00`).getDay() + 6) % 7;
+
+/**
+ * Moves one workout to another free day of its week (from today on). Optionally the new weekday replaces the old
+ * one in the following weeks too, so the plan keeps the person's routine.
+ */
+function MoveDay({ workout, plan, config, onSave, onClose }: { workout: RunWorkout; plan: RunWeek[]; config: RunPlanConfig; onSave: (c: RunPlanConfig, label: string) => void; onClose: () => void }) {
+  const t = today();
+  const week = weekOf(plan, workout.date);
+  const [to, setTo] = useState(workout.date);
+  const [repeat, setRepeat] = useState(false);
+  if (!week) return null;
+  const others = week.workouts.filter((w) => w !== workout && w.date !== workout.date).map((w) => w.date);
+  const firstOpen = [t, week.firstDay ?? week.start].sort().at(-1)!;
+  const days = Array.from({ length: 7 }, (_, i) => addDays(week.start, i));
+  const origin = workout.planned ?? workout.date;
+  // The routine changes from next week: the weekday this workout had in the plan gives way to the new one.
+  const nextMonday = addDays(week.start, 7);
+  const count = config.goal === "c25k" ? 3 : config.days;
+  const pattern = weekdaysFor(config, nextMonday, count);
+  const canRepeat = plan.some((w) => w.start === nextMonday) && pattern.includes(weekdayIndex(origin)) && !pattern.includes(weekdayIndex(to));
+  const besideRun = others.some((d) => d === addDays(to, -1) || d === addDays(to, 1));
+  const isLong = workout.kind === "long" || (workout.kind === "race" && week.workouts.at(-1) === workout);
+
+  function save() {
+    let c = config;
+    if (repeat && canRepeat) c = setWeekdays(c, pattern.map((d) => (d === weekdayIndex(origin) ? weekdayIndex(to) : d)), nextMonday);
+    c = moveWorkout(c, workout, to);
+    onSave(c, repeat && canRepeat ? `Treino de ${WEEKDAY_FULL[weekdayIndex(origin)]} passa para ${WEEKDAY_FULL[weekdayIndex(to)]}, nesta e nas próximas semanas` : `Treino mudado para ${longDate(to)}`);
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Mudar o dia</DialogTitle>
+          <DialogDescription>{workout.title}. Escolha outro dia desta semana.</DialogDescription>
+        </DialogHeader>
+        <div className="grid grid-cols-7 gap-1.5" role="radiogroup" aria-label="Novo dia">
+          {days.map((d) => {
+            const busy = others.includes(d);
+            const past = d < firstOpen;
+            const selected = d === to;
+            return (
+              <button key={d} type="button" role="radio" aria-checked={selected} disabled={(busy || past) && !selected}
+                onClick={() => setTo(d)}
+                className={`pressable flex flex-col items-center rounded-2xl border py-2 text-xs font-semibold uppercase disabled:opacity-35 ${selected ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-muted-foreground"}`}>
+                {dayName(d)}<b className={`font-display text-lg ${selected ? "" : "text-foreground"}`}>{dayNum(d)}</b>
+                <span className="text-[10px] font-medium normal-case">{busy ? "corrida" : d === t ? "hoje" : d === origin && workout.planned ? "plano" : ""}</span>
+              </button>
+            );
+          })}
+        </div>
+        {besideRun && <Callout tone="warning" className="p-3 text-sm"><span>Fica colado em outra corrida. Se der, deixe um dia de descanso entre elas{isLong ? ", ainda mais antes ou depois do longão" : ""}.</span></Callout>}
+        {canRepeat && to !== workout.date && (
+          <label className="flex items-start gap-3 rounded-2xl bg-muted p-3 text-sm">
+            <input type="checkbox" className="mt-0.5 h-5 w-5 accent-[var(--accent-strong)]" checked={repeat} onChange={(e) => setRepeat(e.target.checked)} />
+            <span>Correr de <b>{WEEKDAY_FULL[weekdayIndex(to)]}</b> em vez de {WEEKDAY_FULL[weekdayIndex(origin)]} nas próximas semanas também</span>
+          </label>
+        )}
+        <div className="flex gap-2">
+          <Button variant="outline" className="flex-1" onClick={onClose}>Cancelar</Button>
+          <Button className="flex-1" disabled={to === workout.date} onClick={save}>Mudar</Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ── Guided run ──────────────────────────────────────────────────────────────
 type Fix = { lat: number; lng: number; t: number };
 
@@ -587,19 +673,30 @@ type Fix = { lat: number; lng: number; t: number };
  * and the live pace, with a spoken cue at each change. GPS only runs while the screen is on, so the screen is kept on.
  * Nothing is saved here: the run recorded on Strava is what marks the workout as done.
  */
-function GuidedRun({ workout, paces, onClose, onFinish }: { workout: RunWorkout; paces: Paces; onClose: () => void; onFinish: (r: GuidedFinish) => void }) {
+function GuidedRun({ workout, paces, vdot, onClose, onFinish, onPaces }: { workout: RunWorkout; paces: Paces; vdot: number; onClose: () => void; onFinish: (r: GuidedFinish) => void; onPaces: (vdot: number) => void }) {
   // Treadmill: no GPS, so distance steps become time at the target pace, and the target is shown as belt speed.
   const [treadmill, setTreadmill] = useState(() => { try { return localStorage.getItem(TREADMILL_KEY) === "1"; } catch { return false; } });
+  // Paces the person set during the run, per zone (s/km): they replace the plan's target for every step of that zone.
+  const [adj, setAdj] = useState<Partial<Record<Zone, number>>>({});
+  // The plan's paces when the run started: a recalibration at the end must not move the targets on screen.
+  const [base] = useState(paces);
   const segments = useMemo(() => {
-    const list = segmentsOf(workout, paces);
+    const list = segmentsOf(workout, base).map((s): RunSegment => {
+      const own = s.pace ? adj[s.zone] : undefined;
+      if (!own || !s.pace) return s;
+      const shift = own - segmentPace(s, base);
+      return { ...s, pace: [s.pace[0] + shift, s.pace[1] + shift] };
+    });
     return treadmill
       ? list.map((s): RunSegment => {
           if (!s.meters) return s;
           const { meters, ...rest } = s;
-          return { ...rest, seconds: Math.round((meters / 1000) * segmentPace(s, paces)) };
+          return { ...rest, seconds: Math.round((meters / 1000) * segmentPace(s, base)) };
         })
       : list;
-  }, [workout, paces, treadmill]);
+  }, [workout, base, treadmill, adj]);
+  const zoneTime = useRef<Partial<Record<Zone, number>>>({});
+  const [recal, setRecal] = useState<{ from: number; to: number } | null>(null);
   const [index, setIndex] = useState(0);
   const [running, setRunning] = useState(false);
   const [elapsed, setElapsed] = useState(0); // seconds in the current segment
@@ -623,7 +720,48 @@ function GuidedRun({ workout, paces, onClose, onFinish }: { workout: RunWorkout;
     if (!done || saved.current || total === 0) return;
     saved.current = true;
     onFinish({ date: today(), title: workout.title, seconds: total, meters: Math.round(totalM), treadmill });
+    applyRecalibration();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done, total, totalM, treadmill, workout.title, onFinish]);
+
+  // Seconds run in each zone, so the recalibration weighs each change by how long it was held.
+  useEffect(() => {
+    if (running && seg?.pace) zoneTime.current[seg.zone] = (zoneTime.current[seg.zone] ?? 0) + 1;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [total]);
+
+  /**
+   * The next workouts follow what the person ran: each zone whose pace was changed and held for 3 minutes or more
+   * gives the VDOT whose table puts that zone at the new pace; the zones are averaged by time.
+   */
+  function recalibrated() {
+    let sum = 0, weight = 0;
+    for (const [zone, pace] of Object.entries(adj) as [Exclude<Zone, "walk">, number][]) {
+      const secs = zoneTime.current[zone] ?? 0;
+      if (secs < 180) continue;
+      sum += vdotForPace(zone, pace) * secs;
+      weight += secs;
+    }
+    if (!weight) return null;
+    const next = Math.round((sum / weight) * 10) / 10;
+    return Math.abs(next - vdot) >= 0.3 ? next : null;
+  }
+  function applyRecalibration() {
+    const next = recalibrated();
+    if (next === null) return null;
+    setRecal({ from: vdot, to: next });
+    onPaces(next);
+    return next;
+  }
+
+  /** Faster or slower for this zone: 0.5 km/h steps on the treadmill (8,1 → 8,5 → 9), 5 s/km on the road. */
+  function nudge(dir: 1 | -1) {
+    if (!seg?.pace) return;
+    const current = segmentPace(seg, base);
+    const next = treadmill ? 3600 / Math.max(3, Math.round((Number(speedOf(current)) + dir * 0.5) * 2) / 2) : Math.max(150, current - dir * 5);
+    setAdj((a) => ({ ...a, [seg.zone]: next }));
+    speak(treadmill ? `Esteira a ${speedOf(next).replace(".", ",")} quilômetros por hora.` : `Ritmo ${formatPace(next).replace(":", " e ")} por quilômetro.`);
+  }
 
   // Clock.
   useEffect(() => {
@@ -681,7 +819,7 @@ function GuidedRun({ workout, paces, onClose, onFinish }: { workout: RunWorkout;
     if (!s) { speak("Treino concluído. Bom trabalho! Salve a corrida no Strava."); return; }
     const amount = s.seconds ? (s.seconds >= 60 ? `${Math.round(s.seconds / 60)} minutos` : `${s.seconds} segundos`) : s.meters ? (s.meters >= 1000 ? `${(s.meters / 1000).toLocaleString("pt-BR")} quilômetros` : `${s.meters} metros`) : "";
     const target = treadmill
-      ? `, esteira a ${speedOf(segmentPace(s, paces)).replace(".", ",")} quilômetros por hora`
+      ? `, esteira a ${speedOf(segmentPace(s, base)).replace(".", ",")} quilômetros por hora`
       : s.pace ? (s.zone === "E" ? ", ritmo leve" : `, ritmo ${formatPace((s.pace[0] + s.pace[1]) / 2).replace(":", " e ")} por quilômetro`) : "";
     speak(`${s.label}. ${amount}${target}.`);
   }
@@ -709,7 +847,14 @@ function GuidedRun({ workout, paces, onClose, onFinish }: { workout: RunWorkout;
     <div className="fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" role="dialog" aria-modal aria-label="Correr agora">
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0"><Eyebrow>Correr agora</Eyebrow><p className="truncate font-semibold">{workout.title}</p></div>
-        <Button variant="ghost" size="icon" aria-label="Fechar" onClick={() => { if (total > 0 && !done) toast("Treino guiado encerrado. A corrida no Strava continua valendo."); onClose(); }}><X /></Button>
+        <Button variant="ghost" size="icon" aria-label="Fechar" onClick={() => {
+          if (total > 0 && !done) {
+            const next = total >= 600 ? applyRecalibration() : null;
+            toast(next ? `Treino encerrado. Próximos treinos ajustados ao seu ritmo de hoje (VDOT ${Math.round(vdot)} → ${Math.round(next)}).` : "Treino guiado encerrado. A corrida no Strava continua valendo.",
+              next ? { action: { label: "Desfazer", onClick: () => onPaces(vdot) } } : undefined);
+          }
+          onClose();
+        }}><X /></Button>
       </div>
       {/* Music: the same Spotify remote as the gym workout (plays in the Spotify app); a link to connect it otherwise. */}
       {spotify?.refresh ? (
@@ -726,6 +871,7 @@ function GuidedRun({ workout, paces, onClose, onFinish }: { workout: RunWorkout;
             <span className="grid h-16 w-16 place-items-center rounded-full bg-brand-soft text-accent"><Check className="h-8 w-8" /></span>
             <p className="type-h1">Treino concluído</p>
             <p className="text-muted-foreground">{clock(total)}{totalM > 50 ? ` · ${fmtKm(Math.round(totalM / 100) / 10)} pelo GPS` : ""}. Salve a corrida no Strava e ela marca o treino como feito aqui.</p>
+            {recal && <Recalibrated recal={recal} treadmill={treadmill} onUndo={() => { onPaces(recal.from); setRecal(null); toast("Ritmos de antes mantidos"); }} />}
           </>
         ) : seg && (
           <>
@@ -738,8 +884,8 @@ function GuidedRun({ workout, paces, onClose, onFinish }: { workout: RunWorkout;
             <ProgressBar className="w-full max-w-xs" value={progress * 100} max={100} size="lg" label="Etapa" />
             <div className="grid w-full max-w-xs grid-cols-2 gap-3">
               {treadmill ? (<>
-                <Card padding="sm"><p className="type-caption">Velocidade</p><p className="type-number text-2xl">{speedOf(segmentPace(seg, paces)).replace(".", ",")} km/h</p><p className="text-xs text-muted-foreground">inclinação 1%</p></Card>
-                <Card padding="sm"><p className="type-caption">Ritmo</p><p className="type-number text-2xl">{seg.pace ? formatPace(segmentPace(seg, paces)) : "Caminhar"}</p><p className="text-xs text-muted-foreground">por km</p></Card>
+                <Card padding="sm"><p className="type-caption">Velocidade</p><p className="type-number text-2xl">{speedOf(segmentPace(seg, base)).replace(".", ",")} km/h</p><p className="text-xs text-muted-foreground">inclinação 1%</p></Card>
+                <Card padding="sm"><p className="type-caption">Ritmo</p><p className="type-number text-2xl">{seg.pace ? formatPace(segmentPace(seg, base)) : "Caminhar"}</p><p className="text-xs text-muted-foreground">por km</p></Card>
               </>) : (<>
               <Card padding="sm"><p className="type-caption">Ritmo-alvo</p><p className="type-number text-2xl">{seg.pace ? (seg.zone === "E" ? `${formatPace(seg.pace[0])}–${formatPace(seg.pace[1])}` : formatPace((seg.pace[0] + seg.pace[1]) / 2)) : "Caminhar"}</p></Card>
               <Card padding="sm" className={paceState === "fast" ? "border-warning" : paceState === "slow" ? "border-info" : ""}>
@@ -749,6 +895,15 @@ function GuidedRun({ workout, paces, onClose, onFinish }: { workout: RunWorkout;
               </Card>
               </>)}
             </div>
+            {seg.pace && (
+              <div className="flex w-full max-w-xs items-center gap-2">
+                <Button variant="outline" size="icon" className="h-12 w-12 shrink-0" aria-label={treadmill ? "Diminuir 0,5 km/h" : "Ritmo 5 s mais lento"} onClick={() => nudge(-1)}><Minus /></Button>
+                <p className="flex-1 text-xs text-muted-foreground">
+                  {adj[seg.zone] ? <><b className="text-foreground">Ajustado por você.</b> Os próximos treinos seguem esse ritmo.</> : treadmill ? "Muito leve ou pesado? Ajuste a velocidade." : "Muito leve ou pesado? Ajuste o ritmo."}
+                </p>
+                <Button variant="outline" size="icon" className="h-12 w-12 shrink-0" aria-label={treadmill ? "Aumentar 0,5 km/h" : "Ritmo 5 s mais rápido"} onClick={() => nudge(1)}><Plus /></Button>
+              </div>
+            )}
             {total === 0 && !running && (
               <div className="grid w-full max-w-xs grid-cols-2 gap-1 rounded-full bg-muted p-1" role="radiogroup" aria-label="Onde você vai correr">
                 {([[false, "Rua"], [true, "Esteira"]] as const).map(([v, label]) => (
@@ -776,6 +931,20 @@ function GuidedRun({ workout, paces, onClose, onFinish }: { workout: RunWorkout;
         {treadmill ? "Na esteira, as etapas são por tempo. Grave a corrida no relógio ou na pulseira como esteira para ela chegar ao Strava." : "Mantenha a tela ligada: o GPS do navegador para quando o celular bloqueia."}
       </p>
     </div>
+  );
+}
+
+/** What the run changed in the next workouts: the easy target before and after, with a way back. */
+function Recalibrated({ recal, treadmill, onUndo }: { recal: { from: number; to: number }; treadmill: boolean; onUndo: () => void }) {
+  const before = zonePace("E", pacesFor(recal.from)), after = zonePace("E", pacesFor(recal.to));
+  const show = (p: number) => (treadmill ? `${speedOf(p).replace(".", ",")} km/h` : `${formatPace(p)} /km`);
+  return (
+    <Callout tone="brand" icon={TrendingUp} className="w-full max-w-sm text-left">
+      <div className="space-y-2 text-sm">
+        <p><b>Próximos treinos ajustados.</b> {after < before ? "Você correu mais rápido que o plano" : "Você correu mais devagar que o plano"}, então o leve passa de {show(before)} para {show(after)} e os outros ritmos acompanham (VDOT {Math.round(recal.from)} → {Math.round(recal.to)}).</p>
+        <Button size="sm" variant="outline" onClick={onUndo}>Manter os ritmos de antes</Button>
+      </div>
+    </Callout>
   );
 }
 

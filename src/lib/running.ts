@@ -32,6 +32,10 @@ export type RunPlanConfig = {
   /** Average km a week before the plan started. */
   startKm: number;
   createdAt: number;
+  /** Running weekdays chosen by the person (0 = Monday), each valid from the Monday in `from`; the last day holds the long run. */
+  weekdays?: { from: string; days: number[] }[];
+  /** Single workouts moved to another day of their week: planned date → new date. */
+  moves?: Record<string, string>;
 };
 
 export type RunGoal = {
@@ -98,6 +102,20 @@ export function pacesFor(vdot: number): Paces {
   return { easySlow: paceAt(vdot, 0.59), E: paceAt(vdot, 0.74), M, HM: (M + T) / 2, T, I: paceAt(vdot, 0.98), R: paceAt(vdot, 1.05) };
 }
 
+/** Pace a segment of this zone aims at (s/km): the middle of the easy range, else the zone's pace. */
+export const zonePace = (zone: Exclude<Zone, "walk">, p: Paces) => (zone === "E" ? (p.E + p.easySlow) / 2 : p[zone]);
+
+/** VDOT whose paces put this zone at `pace` s/km (bisection; faster pace = higher VDOT). */
+export function vdotForPace(zone: Exclude<Zone, "walk">, pace: number) {
+  let lo = 15, hi = 85;
+  for (let i = 0; i < 40; i++) {
+    const mid = (lo + hi) / 2;
+    if (zonePace(zone, pacesFor(mid)) > pace) lo = mid;
+    else hi = mid;
+  }
+  return Math.round(((lo + hi) / 2) * 10) / 10;
+}
+
 export const formatPace = (s: number) => {
   const total = Math.round(s);
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
@@ -147,6 +165,8 @@ export type RunWorkout = {
   minutes: number;
   steps: RunStep[];
   why: string;
+  /** Date the plan gave it, when the person moved it to another day. */
+  planned?: string;
 };
 /** `firstDay`: only in a first week started mid-week; runs before it don't count for the plan. */
 export type RunWeek = { index: number; start: string; firstDay?: string; phase: string; km: number; workouts: RunWorkout[]; lighter: boolean };
@@ -259,12 +279,49 @@ export function planLength(config: Pick<RunPlanConfig, "goal" | "raceDate" | "st
   return goal.weeks + baseWeeksFor(goal, config.startKm);
 }
 
-/** The whole plan, week by week, starting on the chosen day. */
+/** The whole plan, week by week, starting on the chosen day, with the workouts the person moved on their new days. */
 export function buildPlan(config: RunPlanConfig): RunWeek[] {
-  const weeks = buildWeeks(config);
-  const first = weeks[0];
-  if (!first || !config.firstDay || config.firstDay <= first.start) return weeks;
-  return [startOn(first, config.firstDay), ...weeks.slice(1)];
+  const built = buildWeeks(config);
+  const first = built[0];
+  const weeks = !first || !config.firstDay || config.firstDay <= first.start ? built : [startOn(first, config.firstDay), ...built.slice(1)];
+  const moves = config.moves;
+  if (!moves || !Object.keys(moves).length) return weeks;
+  return weeks.map((week) => {
+    if (!week.workouts.some((w) => moves[w.date])) return week;
+    // Two workouts never share a day: a move onto a day already taken is ignored.
+    const taken = new Set(week.workouts.filter((w) => !moves[w.date]).map((w) => w.date));
+    const out = week.workouts.map((w) => {
+      const to = moves[w.date];
+      if (!to || taken.has(to) || to < week.start || to >= addDays(week.start, 7)) { taken.add(w.date); return w; }
+      taken.add(to);
+      return { ...w, date: to, planned: w.date };
+    });
+    out.sort((a, b) => a.date.localeCompare(b.date));
+    return { ...week, workouts: out };
+  });
+}
+
+/** Running weekdays (0 = Monday) of the week starting on `monday`: the person's choice in force then, else the default. */
+export function weekdaysFor(config: Pick<RunPlanConfig, "weekdays">, monday: string, days: number) {
+  const chosen = [...(config.weekdays ?? [])].filter((x) => x.from <= monday && x.days.length === days).sort((a, b) => a.from.localeCompare(b.from)).at(-1);
+  return chosen ? [...chosen.days].sort((a, b) => a - b) : RUN_DAYS[days]!;
+}
+
+/** Moves a workout of a week to another day of the same week (`to` = its planned date puts it back). */
+export function moveWorkout(config: RunPlanConfig, workout: RunWorkout, to: string): RunPlanConfig {
+  const origin = workout.planned ?? workout.date;
+  const moves = { ...(config.moves ?? {}) };
+  if (to === origin) delete moves[origin];
+  else moves[origin] = to;
+  return { ...config, moves };
+}
+
+/** New running weekdays from the week of `from` on; single moves from then on are dropped, since the days changed. */
+export function setWeekdays(config: RunPlanConfig, days: number[], from: string): RunPlanConfig {
+  const monday = mondayOf(from);
+  const weekdays = [...(config.weekdays ?? []).filter((x) => x.from < monday), { from: monday, days: [...days].sort((a, b) => a - b) }];
+  const moves = Object.fromEntries(Object.entries(config.moves ?? {}).filter(([d]) => d < monday));
+  return { ...config, weekdays, moves };
 }
 
 /**
@@ -292,7 +349,6 @@ function buildWeeks(config: RunPlanConfig): RunWeek[] {
   const p = pacesFor(config.vdot);
   const total = planLength(config);
   const days = clamp(config.days, 3, 5);
-  const slots = RUN_DAYS[days]!;
   const weeks: RunWeek[] = [];
 
   if (goal.id === "c25k") {
@@ -300,7 +356,7 @@ function buildWeeks(config: RunPlanConfig): RunWeek[] {
       const start = addDays(config.start, w * 7);
       const src = Math.max(0, Math.min(8, w - (total - 9)));
       // Couch to 5K is three sessions a week; extra days stay as rest so the joints recover.
-      const workouts = RUN_DAYS[3]!.map((d, i) => c25kWorkout(src, i, addDays(start, d), p));
+      const workouts = weekdaysFor(config, start, 3).map((d, i) => c25kWorkout(src, i, addDays(start, d), p));
       if (w === total - 1) workouts[2] = { ...workouts[2]!, kind: "race", title: "Teste: 30 min ou 5 km", why: "Fim do Couch to 5K. Corra 30 minutos seguidos ou 5 km, o que vier primeiro." };
       weeks.push({ index: w, start, phase: "Couch to 5K", km: 0, workouts, lighter: false });
     }
@@ -324,7 +380,7 @@ function buildWeeks(config: RunPlanConfig): RunWeek[] {
     km = round1(km);
 
     const phase = m < 0 ? "Base" : phaseOf(goal.id, m, methodWeeks);
-    const dates = slots.map((d) => addDays(start, d));
+    const dates = weekdaysFor(config, start, days).map((d) => addDays(start, d));
     const longCap = { c25k: 0, "5k": 12, "10k": 16, "21k": 19, "42k": 32 }[goal.id];
     let longKm = clamp(round1(km * (days === 3 ? 0.4 : 0.32)), 4, longCap);
     const workouts: RunWorkout[] = [];
