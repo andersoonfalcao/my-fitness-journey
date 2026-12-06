@@ -185,6 +185,9 @@ function cleanCustom(value: unknown): Custom[] {
 
 /** `message`: a notice other than the end of a rest (the closed-app test), sent at `endsAt` the same way. */
 type Rest = { key: string; endsAt: number; next: string; message?: Message };
+/** A guided run: one notice at the end of each step, sent in order while the phone is locked. */
+type RunStep = { at: number; message: Message };
+type Run = { key: string; steps: RunStep[] };
 
 /** One per user: holds the running rest and wakes up when it ends. */
 export class RestTimer extends DurableObject<NotifyEnv> {
@@ -196,9 +199,31 @@ export class RestTimer extends DurableObject<NotifyEnv> {
   async cancel() {
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.delete("rest");
+    await this.ctx.storage.delete("run");
+  }
+
+  /** Replaces the run's queue (the app sends it again on every pause, skip or change of pace). */
+  async startRun(run: Run) {
+    if (!run.steps.length) return this.cancel();
+    await this.ctx.storage.put("run", run);
+    await this.ctx.storage.setAlarm(run.steps[0]!.at);
   }
 
   async alarm() {
+    const run = await this.ctx.storage.get<Run>("run");
+    if (run) {
+      const now = Date.now();
+      const due = run.steps.filter((s) => s.at <= now + 1000);
+      const rest = run.steps.filter((s) => s.at > now + 1000);
+      // Only the latest due step is worth a buzz; older ones were overtaken (device offline, alarm late).
+      const last = due.at(-1);
+      if (last && now - last.at <= 120_000) await push(this.env, run.key, last.message, 180);
+      if (rest.length) {
+        await this.ctx.storage.put("run", { ...run, steps: rest });
+        await this.ctx.storage.setAlarm(rest[0]!.at);
+      } else await this.ctx.storage.delete("run");
+      return;
+    }
     const rest = await this.ctx.storage.get<Rest>("rest");
     if (!rest) return;
     await this.ctx.storage.delete("rest");
@@ -218,6 +243,7 @@ export async function pushRoute(path: string, request: Request, env: NotifyEnv, 
   const timer = () => env.REST.get(env.REST.idFromName(uid));
   // A fast runs for hours alongside rests, so it has its own alarm.
   const fastTimer = () => env.REST.get(env.REST.idFromName(`${uid}:jejum`));
+  const runTimer = () => env.REST.get(env.REST.idFromName(`${uid}:corrida`));
 
   if (path === "/push/subscribe") {
     const sub = body.subscription as PushSubscriptionJSON | undefined;
@@ -250,6 +276,7 @@ export async function pushRoute(path: string, request: Request, env: NotifyEnv, 
     await env.TOKENS.delete(key);
     await timer().cancel();
     await fastTimer().cancel();
+    await runTimer().cancel();
     return [{ ok: true }, 200];
   }
   if (path === "/push/test") {
@@ -282,6 +309,25 @@ export async function pushRoute(path: string, request: Request, env: NotifyEnv, 
     if (!Number.isFinite(endsAt) || endsAt < Date.now() - 5000 || endsAt > Date.now() + 48 * 3_600_000 || !Number.isInteger(goalH) || goalH < 1 || goalH > 48) return [{ error: "jejum inválido" }, 400];
     const message: Message = { title: "Jejum completo ✅", body: `Você chegou às ${goalH} horas de jejum.`, tag: "forma-jejum", url: "/alimentacao" };
     await fastTimer().start({ key, endsAt, next: "", message });
+    return [{ ok: true }, 200];
+  }
+  if (path === "/push/run") {
+    // Steps of a guided run: [{ at, title, body }], in order, within the next 4 hours.
+    const raw = Array.isArray(body.steps) ? (body.steps as Record<string, unknown>[]).slice(0, 120) : [];
+    const now = Date.now();
+    const steps: RunStep[] = [];
+    for (const r of raw) {
+      const at = Number(r.at);
+      if (!Number.isFinite(at) || at < now - 5000 || at > now + 4 * 3_600_000 || (steps.length && at < steps.at(-1)!.at)) return [{ error: "etapas inválidas" }, 400];
+      const title = typeof r.title === "string" ? r.title.slice(0, 80) : "";
+      if (!title) return [{ error: "etapas inválidas" }, 400];
+      steps.push({ at, message: { title, body: typeof r.body === "string" ? r.body.slice(0, 160) : "", tag: "forma-corrida", url: "/treinos?aba=corrida" } });
+    }
+    await runTimer().startRun({ key, steps });
+    return [{ ok: true }, 200];
+  }
+  if (path === "/push/run/cancel") {
+    await runTimer().cancel();
     return [{ ok: true }, 200];
   }
   if (path === "/push/fast/cancel") {

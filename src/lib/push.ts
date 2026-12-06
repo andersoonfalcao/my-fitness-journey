@@ -264,6 +264,18 @@ export function cancelRestPush() {
   if (id) restCall("/push/rest/cancel", { id });
 }
 
+/**
+ * Guided run: a push at the end of each step, so the phone buzzes with the next step while it is locked (the page
+ * itself is frozen then). Each call replaces the queue; calls go out in order like the rest ones.
+ */
+export type RunPushStep = { at: number; title: string; body: string };
+let runQueue: Promise<unknown> = Promise.resolve();
+export function scheduleRunPush(steps: RunPushStep[]) {
+  const id = deviceId();
+  if (id) runQueue = runQueue.then(() => call(steps.length ? "/push/run" : "/push/run/cancel", { id, steps })).catch(() => undefined);
+}
+export const cancelRunPush = () => scheduleRunPush([]);
+
 /** Schedules the "fast complete" push for this device (no-op when notifications are off here). */
 export function scheduleFastPush(endsAt: number, goalH: number) {
   const id = deviceId();

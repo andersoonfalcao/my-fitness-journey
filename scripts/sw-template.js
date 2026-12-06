@@ -133,12 +133,13 @@ self.addEventListener("push", (event) => {
       });
       // End of a rest with the app on screen: the page already beeped, so the notice is taken away at once.
       // It is still shown first, since iOS cancels the subscription of an app that receives pushes without showing them.
-      if (message.tag !== "forma-descanso") return;
+      // Same for a guided run's next step: the page on screen already spoke it.
+      if (message.tag !== "forma-descanso" && message.tag !== "forma-corrida") return;
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
       // "focused" too: a locked iPhone can keep reporting the frozen page as visible, and the notice would vanish unheard.
       if (!windows.some((client) => client.visibilityState === "visible" && client.focused)) return;
       await new Promise((resolve) => setTimeout(resolve, 300));
-      for (const notice of await self.registration.getNotifications({ tag: "forma-descanso" })) notice.close();
+      for (const notice of await self.registration.getNotifications({ tag: message.tag })) notice.close();
     })(),
   );
 });
