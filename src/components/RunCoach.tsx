@@ -21,6 +21,7 @@ import { stravaKey, syncStrava, type StravaActivity } from "@/lib/strava";
 import { today, useLocal } from "@/lib/store";
 import { speak, unlockVoice } from "@/lib/voice";
 import { useWakeLock } from "@/lib/workout-device";
+import { cancelRunPush, scheduleRunPush, type RunPushStep } from "@/lib/push";
 
 const monthBefore = (date: string, n: number) => {
   const d = new Date(`${date.slice(0, 7)}-01T12:00:00`);
@@ -56,12 +57,23 @@ export function RunCoach() {
   const [view, setView] = useState<"hoje" | "semana" | "plano" | "progresso">("hoje");
   const [picking, setPicking] = useState(false);
   const [guided, setGuided] = useState<RunWorkout | null>(null);
+  const [resume, setResume] = useState<LiveRun | null>(null);
   const [moving, setMoving] = useState<RunWorkout | null>(null);
   const [finishedRuns, setFinishedRuns] = useLocal<Record<string, GuidedFinish>>(RUN_FINISHED_KEY, {});
   const t = today();
 
   const plan = useMemo(() => (config ? buildPlan(config) : []), [config]);
   const paces = useMemo(() => pacesFor(config?.vdot ?? 33), [config?.vdot]);
+
+  // A guided run the phone closed in the background opens again where it was.
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current || !plan.length) return;
+    resumed.current = true;
+    const live = readLive();
+    const w = live && plan.flatMap((x) => x.workouts).find((x) => x.date === live.workoutDate);
+    if (live && w) { setResume(live); setGuided(w); } else if (live) clearLive();
+  }, [plan]);
 
   if (!ready) return null;
   if (!config || picking) {
@@ -113,7 +125,7 @@ export function RunCoach() {
       {moving && <MoveDay workout={moving} plan={plan} config={config} onClose={() => setMoving(null)}
         onSave={(c, label) => { setConfig(c); setMoving(null); toast.success(label); }} />}
 
-      {guided && <GuidedRun workout={guided} paces={paces} vdot={config.vdot} onClose={() => setGuided(null)}
+      {guided && <GuidedRun workout={guided} paces={paces} vdot={config.vdot} initial={resume} onClose={() => { setGuided(null); setResume(null); }}
         onPaces={(vdot) => setConfig((prev) => (prev ? { ...prev, vdot } : prev))}
         onFinish={(r) => setFinishedRuns((prev) => Object.fromEntries([...Object.entries(prev ?? {}).filter(([d]) => d >= addDays(t, -13)), [r.date, r]]))} />}
     </div>
@@ -673,11 +685,11 @@ type Fix = { lat: number; lng: number; t: number };
  * and the live pace, with a spoken cue at each change. GPS only runs while the screen is on, so the screen is kept on.
  * Nothing is saved here: the run recorded on Strava is what marks the workout as done.
  */
-function GuidedRun({ workout, paces, vdot, onClose, onFinish, onPaces }: { workout: RunWorkout; paces: Paces; vdot: number; onClose: () => void; onFinish: (r: GuidedFinish) => void; onPaces: (vdot: number) => void }) {
+function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }: { workout: RunWorkout; paces: Paces; vdot: number; initial: LiveRun | null; onClose: () => void; onFinish: (r: GuidedFinish) => void; onPaces: (vdot: number) => void }) {
   // Treadmill: no GPS, so distance steps become time at the target pace, and the target is shown as belt speed.
-  const [treadmill, setTreadmill] = useState(() => { try { return localStorage.getItem(TREADMILL_KEY) === "1"; } catch { return false; } });
+  const [treadmill, setTreadmill] = useState(() => { if (initial) return initial.treadmill; try { return localStorage.getItem(TREADMILL_KEY) === "1"; } catch { return false; } });
   // Paces the person set during the run, per zone (s/km): they replace the plan's target for every step of that zone.
-  const [adj, setAdj] = useState<Partial<Record<Zone, number>>>({});
+  const [adj, setAdj] = useState<Partial<Record<Zone, number>>>(initial?.adj ?? {});
   // The plan's paces when the run started: a recalibration at the end must not move the targets on screen.
   const [base] = useState(paces);
   const segments = useMemo(() => {
@@ -695,14 +707,21 @@ function GuidedRun({ workout, paces, vdot, onClose, onFinish, onPaces }: { worko
         })
       : list;
   }, [workout, base, treadmill, adj]);
-  const zoneTime = useRef<Partial<Record<Zone, number>>>({});
+  const zoneTime = useRef<Partial<Record<Zone, number>>>(initial?.zoneTime ?? {});
   const [recal, setRecal] = useState<{ from: number; to: number } | null>(null);
-  const [index, setIndex] = useState(0);
-  const [running, setRunning] = useState(false);
-  const [elapsed, setElapsed] = useState(0); // seconds in the current segment
-  const [total, setTotal] = useState(0);
+  const [index, setIndex] = useState(initial?.index ?? 0);
+  // The clock follows the wall clock, not a ticking counter: a phone freezes a page whose screen is off, and on the
+  // way back the time that passed is counted and the steps that ended meanwhile are skipped over.
+  const [banked, setBanked] = useState(initial?.banked ?? 0); // ms run before the last start/resume
+  const [resumedAt, setResumedAt] = useState<number | null>(initial?.resumedAt ?? null);
+  const [now, setNow] = useState(() => Date.now());
+  const running = resumedAt !== null;
+  const total = Math.floor((banked + (resumedAt !== null ? Math.max(0, now - resumedAt) : 0)) / 1000);
+  const [segStart, setSegStart] = useState(initial?.segStart ?? 0); // total seconds when the current step began
+  const elapsed = Math.max(0, total - segStart);
   const [meters, setMeters] = useState(0); // metres in the current segment
-  const [totalM, setTotalM] = useState(0);
+  const [totalM, setTotalM] = useState(initial?.totalM ?? 0);
+  const warned = useRef(-1);
   const [pace, setPace] = useState<number | null>(null);
   const [gps, setGps] = useState<"off" | "waiting" | "ok" | "denied">("off");
   const fixes = useRef<Fix[]>([]);
@@ -724,11 +743,46 @@ function GuidedRun({ workout, paces, vdot, onClose, onFinish, onPaces }: { worko
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done, total, totalM, treadmill, workout.title, onFinish]);
 
-  // Seconds run in each zone, so the recalibration weighs each change by how long it was held.
+  // The run survives the page being closed by the phone: its state is kept on the device until it ends.
   useEffect(() => {
-    if (running && seg?.pace) zoneTime.current[seg.zone] = (zoneTime.current[seg.zone] ?? 0) + 1;
+    if (done || total === 0 && !running) return;
+    const live: LiveRun = { date: today(), workoutDate: workout.date, banked, resumedAt, index, segStart, adj, treadmill, totalM: Math.round(totalM), zoneTime: zoneTime.current };
+    try { localStorage.setItem(LIVE_KEY, JSON.stringify(live)); } catch { /* private mode */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [total]);
+  }, [banked, resumedAt, index, segStart, adj, treadmill, Math.round(totalM / 50), done]);
+  useEffect(() => { if (done) clearLive(); }, [done]);
+
+  // Notifications with the screen off: the server sends one at the end of each step (times known in advance:
+  // every time step from the current one until the first distance step). Sent again on start, pause, skip or new pace.
+  const pushed = useRef(false);
+  useEffect(() => {
+    if (!running || done || !seg) {
+      if (pushed.current) { cancelRunPush(); pushed.current = false; }
+      return;
+    }
+    const nowMs = Date.now();
+    const ranMs = banked + (nowMs - (resumedAt ?? nowMs));
+    const steps: RunPushStep[] = [];
+    let at = nowMs - ranMs + segStart * 1000; // wall time the current step began
+    for (let i = index; i < segments.length; i++) {
+      const s = segments[i]!;
+      if (!s.seconds) break;
+      at += s.seconds * 1000;
+      const next = segments[i + 1];
+      steps.push(next ? { at, title: next.label, body: describe(next) } : { at, title: "Treino concluído ✅", body: "Bom trabalho! Salve a corrida no Strava." });
+    }
+    scheduleRunPush(steps.filter((x) => x.at > nowMs));
+    pushed.current = true;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [running, done, index, segStart, segments]);
+  useEffect(() => () => { if (pushed.current) cancelRunPush(); }, []);
+
+  /** One line for a step's notification: belt speed or pace, and how long or how far. */
+  function describe(s: RunSegment) {
+    const amount = s.seconds ? (s.seconds >= 60 ? `${Math.round(s.seconds / 60)} min` : `${s.seconds} s`) : s.meters ? distLabelM(s.meters) : "";
+    const target = !s.pace ? (s.zone === "walk" ? "Caminhando" : "Trote leve") : treadmill ? `Esteira a ${speedOf(segmentPace(s, base)).replace(".", ",")} km/h` : `Ritmo ${s.zone === "E" ? `${formatPace(s.pace[0])}–${formatPace(s.pace[1])}` : formatPace(segmentPace(s, base))} /km`;
+    return [target, amount].filter(Boolean).join(" · ");
+  }
 
   /**
    * The next workouts follow what the person ran: each zone whose pace was changed and held for 3 minutes or more
@@ -737,7 +791,7 @@ function GuidedRun({ workout, paces, vdot, onClose, onFinish, onPaces }: { worko
   function recalibrated() {
     let sum = 0, weight = 0;
     for (const [zone, pace] of Object.entries(adj) as [Exclude<Zone, "walk">, number][]) {
-      const secs = zoneTime.current[zone] ?? 0;
+      const secs = (zoneTime.current[zone] ?? 0) + (seg?.pace && seg.zone === zone ? elapsed : 0);
       if (secs < 180) continue;
       sum += vdotForPace(zone, pace) * secs;
       weight += secs;
@@ -763,11 +817,14 @@ function GuidedRun({ workout, paces, vdot, onClose, onFinish, onPaces }: { worko
     speak(treadmill ? `Esteira a ${speedOf(next).replace(".", ",")} quilômetros por hora.` : `Ritmo ${formatPace(next).replace(":", " e ")} por quilômetro.`);
   }
 
-  // Clock.
+  // Clock: redraws every second, and at once when the app comes back to the screen.
   useEffect(() => {
     if (!running || done) return;
-    const id = setInterval(() => { setElapsed((e) => e + 1); setTotal((x) => x + 1); }, 1000);
-    return () => clearInterval(id);
+    const tick = () => setNow(Date.now());
+    const id = setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    window.addEventListener("pageshow", tick);
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", tick); window.removeEventListener("pageshow", tick); };
   }, [running, done]);
 
   // GPS: distance from fixes better than 25 m, pace over the last ~30 s.
@@ -798,14 +855,26 @@ function GuidedRun({ workout, paces, vdot, onClose, onFinish, onPaces }: { worko
     return () => navigator.geolocation.clearWatch(id);
   }, [running, done, treadmill]);
 
-  // Segment end: by time, or by GPS distance.
+  // Step end: by time, or by GPS distance. After the page was frozen, every time step that ended meanwhile is passed.
   useEffect(() => {
     if (!seg || !running) return;
-    const over = seg.seconds ? elapsed >= seg.seconds : seg.meters ? meters >= seg.meters : false;
-    if (over) advance();
-    else if (seg.seconds && seg.seconds - elapsed === 10 && seg.seconds >= 30) speak(`Faltam 10 segundos. Depois: ${segments[index + 1]?.label ?? "fim"}.`);
+    let i = index, st = segStart;
+    while (segments[i]) {
+      const s = segments[i]!;
+      const over = s.seconds ? total - st >= s.seconds : s.meters ? i === index && meters >= s.meters : false;
+      if (!over) break;
+      const used = s.seconds ?? total - st;
+      if (s.pace) zoneTime.current[s.zone] = (zoneTime.current[s.zone] ?? 0) + used;
+      st += used;
+      i++;
+    }
+    if (i !== index) goTo(i, st);
+    else if (seg.seconds && seg.seconds >= 30 && seg.seconds - elapsed <= 10 && seg.seconds - elapsed > 7 && warned.current !== index) {
+      warned.current = index;
+      speak(`Faltam 10 segundos. Depois: ${segments[index + 1]?.label ?? "fim"}.`);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [elapsed, meters]);
+  }, [total, meters]);
 
   // Spoken pace check at most once a minute, when clearly off the target.
   useEffect(() => {
@@ -824,18 +893,32 @@ function GuidedRun({ workout, paces, vdot, onClose, onFinish, onPaces }: { worko
     speak(`${s.label}. ${amount}${target}.`);
   }
 
-  function advance() {
-    const next = index + 1;
+  function goTo(next: number, startedAt: number) {
     setIndex(next);
-    setElapsed(0);
+    setSegStart(startedAt);
     setMeters(0);
     cue(segments[next]);
-    if (next >= segments.length) setRunning(false);
+    if (next >= segments.length) pause();
+  }
+
+  /** "Pular etapa": the time run in the step still counts for its zone. */
+  function advance() {
+    if (seg?.pace) zoneTime.current[seg.zone] = (zoneTime.current[seg.zone] ?? 0) + elapsed;
+    goTo(index + 1, total);
+  }
+
+  function pause() {
+    const at = Date.now();
+    setBanked((b) => b + (resumedAt !== null ? Math.max(0, at - resumedAt) : 0));
+    setResumedAt(null);
+    setNow(at);
   }
 
   function start() {
     unlockVoice();
-    setRunning(true);
+    const at = Date.now();
+    setResumedAt(at);
+    setNow(at);
     if (total === 0) cue(seg);
   }
 
@@ -848,6 +931,7 @@ function GuidedRun({ workout, paces, vdot, onClose, onFinish, onPaces }: { worko
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0"><Eyebrow>Correr agora</Eyebrow><p className="truncate font-semibold">{workout.title}</p></div>
         <Button variant="ghost" size="icon" aria-label="Fechar" onClick={() => {
+          clearLive();
           if (total > 0 && !done) {
             const next = total >= 600 ? applyRecalibration() : null;
             toast(next ? `Treino encerrado. Próximos treinos ajustados ao seu ritmo de hoje (VDOT ${Math.round(vdot)} → ${Math.round(next)}).` : "Treino guiado encerrado. A corrida no Strava continua valendo.",
@@ -923,7 +1007,7 @@ function GuidedRun({ workout, paces, vdot, onClose, onFinish, onPaces }: { worko
       {!done && (
         <div className="flex items-center justify-center gap-3 px-6 pb-6">
           <Button variant="outline" size="lg" className="flex-1" onClick={advance}><SkipForward /> Pular etapa</Button>
-          <Button size="lg" className="flex-1" onClick={() => (running ? setRunning(false) : start())}>{running ? <><Pause /> Pausar</> : <><Play /> {total ? "Continuar" : "Começar"}</>}</Button>
+          <Button size="lg" className="flex-1" onClick={() => (running ? pause() : start())}>{running ? <><Pause /> Pausar</> : <><Play /> {total ? "Continuar" : "Começar"}</>}</Button>
         </div>
       )}
       {done && <div className="px-6 pb-6"><Button size="lg" className="w-full" onClick={onClose}>Fechar</Button></div>}
@@ -949,6 +1033,20 @@ function Recalibrated({ recal, treadmill, onUndo }: { recal: { from: number; to:
 }
 
 const TREADMILL_KEY = "forma.run.treadmill";
+/** The guided run in progress (this device only), so it picks up where it was if the phone closed the page. */
+const LIVE_KEY = "forma.run.live";
+type LiveRun = {
+  date: string; workoutDate: string; banked: number; resumedAt: number | null; index: number; segStart: number;
+  adj: Partial<Record<Zone, number>>; treadmill: boolean; totalM: number; zoneTime: Partial<Record<Zone, number>>;
+};
+const clearLive = () => { try { localStorage.removeItem(LIVE_KEY); } catch { /* private mode */ } };
+function readLive(): LiveRun | null {
+  try {
+    const live = JSON.parse(localStorage.getItem(LIVE_KEY) ?? "null") as LiveRun | null;
+    return live && live.date === today() ? live : null;
+  } catch { return null; }
+}
+const distLabelM = (m: number) => (m >= 1000 ? fmtKm(m / 1000) : `${m} m`);
 /** Guided runs that reached their last step, by day (kept two weeks), so today's workout shows as done before Strava syncs. */
 const RUN_FINISHED_KEY = "forma.run.finished";
 type GuidedFinish = { date: string; title: string; seconds: number; meters: number; treadmill: boolean };
