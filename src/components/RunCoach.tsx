@@ -22,6 +22,7 @@ import { today, useLocal } from "@/lib/store";
 import { speak, unlockVoice } from "@/lib/voice";
 import { useWakeLock } from "@/lib/workout-device";
 import { cancelRunPush, scheduleRunPush, type RunPushStep } from "@/lib/push";
+import { clearLive, LIVE_KEY, readLive, type LiveRun } from "@/lib/run-live";
 
 const monthBefore = (date: string, n: number) => {
   const d = new Date(`${date.slice(0, 7)}-01T12:00:00`);
@@ -71,9 +72,9 @@ export function RunCoach() {
     if (resumed.current || !plan.length) return;
     resumed.current = true;
     const live = readLive();
-    const w = live && plan.flatMap((x) => x.workouts).find((x) => x.date === live.workoutDate);
-    if (live && w) { setResume(live); setGuided(w); } else if (live) clearLive();
-  }, [plan]);
+    const w = live && (live.workout ?? plan.flatMap((x) => x.workouts).find((x) => x.date === live.workoutDate) ?? plan.flatMap((x) => x.workouts).find((x) => x.date === t));
+    if (live && w) { setResume(live); setGuided(w); }
+  }, [plan, t]);
 
   if (!ready) return null;
   if (!config || picking) {
@@ -731,26 +732,33 @@ function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }
 
   const [spotify] = useLocal<SpotifyAuth | null>(SPOTIFY_KEY, null);
   const seg: RunSegment | undefined = segments[index];
+  // All steps run; the workout itself only ends when the person taps "Concluir treino".
   const done = index >= segments.length;
+  const [concluded, setConcluded] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
 
-  // Reaching the last step closes today's workout, so it can't be started again the same day.
-  const saved = useRef(false);
-  useEffect(() => {
-    if (!done || saved.current || total === 0) return;
-    saved.current = true;
+  /**
+   * "Concluir treino" is the only way out once the run started (no close button, a reload reopens it): it closes
+   * today's workout, so it can't be started again the same day, and recalibrates the paces from what was run.
+   */
+  function conclude() {
+    if (running) pause();
+    setConcluded(true);
+    setConfirmEnd(false);
+    clearLive();
+    if (pushed.current) { cancelRunPush(); pushed.current = false; }
     onFinish({ date: today(), title: workout.title, seconds: total, meters: Math.round(totalM), treadmill });
     applyRecalibration();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [done, total, totalM, treadmill, workout.title, onFinish]);
+    speak("Treino concluído. Bom trabalho! Salve a corrida no Strava.");
+  }
 
-  // The run survives the page being closed by the phone: its state is kept on the device until it ends.
+  // The run survives the page being closed by the phone: its state is kept on the device until it is concluded.
   useEffect(() => {
-    if (done || total === 0 && !running) return;
-    const live: LiveRun = { date: today(), workoutDate: workout.date, banked, resumedAt, index, segStart, adj, treadmill, totalM: Math.round(totalM), zoneTime: zoneTime.current };
+    if (concluded || total === 0 && !running) return;
+    const live: LiveRun = { date: today(), workoutDate: workout.date, workout, banked, resumedAt, index, segStart, adj, treadmill, totalM: Math.round(totalM), zoneTime: zoneTime.current };
     try { localStorage.setItem(LIVE_KEY, JSON.stringify(live)); } catch { /* private mode */ }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [banked, resumedAt, index, segStart, adj, treadmill, Math.round(totalM / 50), done]);
-  useEffect(() => { if (done) clearLive(); }, [done]);
+  }, [banked, resumedAt, index, segStart, adj, treadmill, Math.round(totalM / 50), concluded]);
 
   // Notifications with the screen off: the server sends one at the end of each step (times known in advance:
   // every time step from the current one until the first distance step). Sent again on start, pause, skip or new pace.
@@ -769,13 +777,12 @@ function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }
       if (!s.seconds) break;
       at += s.seconds * 1000;
       const next = segments[i + 1];
-      steps.push(next ? { at, title: next.label, body: describe(next) } : { at, title: "Treino concluído ✅", body: "Bom trabalho! Salve a corrida no Strava." });
+      steps.push(next ? { at, title: next.label, body: describe(next) } : { at, title: "Última etapa feita ✅", body: "Abra o forma e toque em Concluir treino." });
     }
     scheduleRunPush(steps.filter((x) => x.at > nowMs));
     pushed.current = true;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [running, done, index, segStart, segments]);
-  useEffect(() => () => { if (pushed.current) cancelRunPush(); }, []);
 
   /** One line for a step's notification: belt speed or pace, and how long or how far. */
   function describe(s: RunSegment) {
@@ -885,7 +892,7 @@ function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }
   }, [pace]);
 
   function cue(s: RunSegment | undefined) {
-    if (!s) { speak("Treino concluído. Bom trabalho! Salve a corrida no Strava."); return; }
+    if (!s) { speak("Todas as etapas feitas. Toque em concluir treino."); return; }
     const amount = s.seconds ? (s.seconds >= 60 ? `${Math.round(s.seconds / 60)} minutos` : `${s.seconds} segundos`) : s.meters ? (s.meters >= 1000 ? `${(s.meters / 1000).toLocaleString("pt-BR")} quilômetros` : `${s.meters} metros`) : "";
     const target = treadmill
       ? `, esteira a ${speedOf(segmentPace(s, base)).replace(".", ",")} quilômetros por hora`
@@ -901,10 +908,19 @@ function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }
     if (next >= segments.length) pause();
   }
 
-  /** "Pular etapa": the time run in the step still counts for its zone. */
+  /**
+   * "Pular etapa" (for when something forces it): the step counts as done as planned, at its pace and for its time.
+   * What was left of it is added to the clock (and, for a distance step, to the distance).
+   */
   function advance() {
-    if (seg?.pace) zoneTime.current[seg.zone] = (zoneTime.current[seg.zone] ?? 0) + elapsed;
-    goTo(index + 1, total);
+    if (!seg) return;
+    const pace = segmentPace(seg, base);
+    const leftS = seg.seconds ? Math.max(0, seg.seconds - elapsed) : seg.meters ? Math.round((Math.max(0, seg.meters - meters) / 1000) * pace) : 0;
+    const leftM = seg.meters ? Math.max(0, seg.meters - meters) : 0;
+    if (seg.pace) zoneTime.current[seg.zone] = (zoneTime.current[seg.zone] ?? 0) + elapsed + leftS;
+    setBanked((b) => b + leftS * 1000);
+    if (leftM) setTotalM((m) => m + leftM);
+    goTo(index + 1, total + leftS);
   }
 
   function pause() {
@@ -930,15 +946,7 @@ function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }
     <div className="fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)]" role="dialog" aria-modal aria-label="Correr agora">
       <div className="flex items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0"><Eyebrow>Correr agora</Eyebrow><p className="truncate font-semibold">{workout.title}</p></div>
-        <Button variant="ghost" size="icon" aria-label="Fechar" onClick={() => {
-          clearLive();
-          if (total > 0 && !done) {
-            const next = total >= 600 ? applyRecalibration() : null;
-            toast(next ? `Treino encerrado. Próximos treinos ajustados ao seu ritmo de hoje (VDOT ${Math.round(vdot)} → ${Math.round(next)}).` : "Treino guiado encerrado. A corrida no Strava continua valendo.",
-              next ? { action: { label: "Desfazer", onClick: () => onPaces(vdot) } } : undefined);
-          }
-          onClose();
-        }}><X /></Button>
+        {total > 0 && !concluded && <span className="type-number shrink-0 text-lg tabular-nums">{clock(total)}</span>}
       </div>
       {/* Music: the same Spotify remote as the gym workout (plays in the Spotify app); a link to connect it otherwise. */}
       {spotify?.refresh ? (
@@ -950,12 +958,18 @@ function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }
       )}
 
       <div className="flex flex-1 flex-col items-center justify-center gap-5 px-6 text-center">
-        {done ? (
+        {concluded ? (
           <>
             <span className="grid h-16 w-16 place-items-center rounded-full bg-brand-soft text-accent"><Check className="h-8 w-8" /></span>
             <p className="type-h1">Treino concluído</p>
-            <p className="text-muted-foreground">{clock(total)}{totalM > 50 ? ` · ${fmtKm(Math.round(totalM / 100) / 10)} pelo GPS` : ""}. Salve a corrida no Strava e ela marca o treino como feito aqui.</p>
+            <p className="text-muted-foreground">{clock(total)}{totalM > 50 ? ` · ${fmtKm(Math.round(totalM / 100) / 10)}` : ""}. Salve a corrida no Strava e ela marca o treino como feito aqui.</p>
             {recal && <Recalibrated recal={recal} treadmill={treadmill} onUndo={() => { onPaces(recal.from); setRecal(null); toast("Ritmos de antes mantidos"); }} />}
+          </>
+        ) : done ? (
+          <>
+            <span className="grid h-16 w-16 place-items-center rounded-full bg-brand-soft text-accent"><Check className="h-8 w-8" /></span>
+            <p className="type-h1">Todas as etapas feitas</p>
+            <p className="text-muted-foreground">{clock(total)}{totalM > 50 ? ` · ${fmtKm(Math.round(totalM / 100) / 10)}` : ""}. Toque em Concluir treino para fechar o treino de hoje.</p>
           </>
         ) : seg && (
           <>
@@ -1004,13 +1018,29 @@ function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }
         )}
       </div>
 
-      {!done && (
-        <div className="flex items-center justify-center gap-3 px-6 pb-6">
-          <Button variant="outline" size="lg" className="flex-1" onClick={advance}><SkipForward /> Pular etapa</Button>
+      {!done && !concluded && !confirmEnd && (
+        <div className="flex items-center justify-center gap-3 px-6 pb-3">
+          <Button variant="outline" size="lg" className="flex-1" disabled={total === 0 && !running} onClick={advance}><SkipForward /> Pular etapa</Button>
           <Button size="lg" className="flex-1" onClick={() => (running ? pause() : start())}>{running ? <><Pause /> Pausar</> : <><Play /> {total ? "Continuar" : "Começar"}</>}</Button>
         </div>
       )}
-      {done && <div className="px-6 pb-6"><Button size="lg" className="w-full" onClick={onClose}>Fechar</Button></div>}
+      {!concluded && (total > 0 || running) && (
+        confirmEnd ? (
+          <div className="mx-6 mb-6 space-y-3 rounded-3xl border border-border bg-card p-4 text-center">
+            <p className="text-sm"><b>Concluir com {segments.length - index} {segments.length - index === 1 ? "etapa faltando" : "etapas faltando"}?</b> O treino de hoje fecha com o que você fez até aqui.</p>
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => setConfirmEnd(false)}>Continuar treino</Button>
+              <Button className="flex-1" onClick={conclude}>Concluir</Button>
+            </div>
+          </div>
+        ) : (
+          <div className="px-6 pb-6">
+            <Button size="lg" variant={done ? "default" : "ghost"} className="w-full" onClick={() => (done ? conclude() : setConfirmEnd(true))}><Check /> Concluir treino</Button>
+          </div>
+        )
+      )}
+      {!concluded && total === 0 && !running && <div className="px-6 pb-6"><Button variant="ghost" className="w-full" onClick={onClose}>Agora não</Button></div>}
+      {concluded && <div className="px-6 pb-6"><Button size="lg" className="w-full" onClick={onClose}>Fechar</Button></div>}
       <p className="px-6 pb-3 text-center text-xs text-muted-foreground">
         {treadmill ? "Na esteira, as etapas são por tempo. Grave a corrida no relógio ou na pulseira como esteira para ela chegar ao Strava." : "Mantenha a tela ligada: o GPS do navegador para quando o celular bloqueia."}
       </p>
@@ -1033,19 +1063,6 @@ function Recalibrated({ recal, treadmill, onUndo }: { recal: { from: number; to:
 }
 
 const TREADMILL_KEY = "forma.run.treadmill";
-/** The guided run in progress (this device only), so it picks up where it was if the phone closed the page. */
-const LIVE_KEY = "forma.run.live";
-type LiveRun = {
-  date: string; workoutDate: string; banked: number; resumedAt: number | null; index: number; segStart: number;
-  adj: Partial<Record<Zone, number>>; treadmill: boolean; totalM: number; zoneTime: Partial<Record<Zone, number>>;
-};
-const clearLive = () => { try { localStorage.removeItem(LIVE_KEY); } catch { /* private mode */ } };
-function readLive(): LiveRun | null {
-  try {
-    const live = JSON.parse(localStorage.getItem(LIVE_KEY) ?? "null") as LiveRun | null;
-    return live && live.date === today() ? live : null;
-  } catch { return null; }
-}
 const distLabelM = (m: number) => (m >= 1000 ? fmtKm(m / 1000) : `${m} m`);
 /** Guided runs that reached their last step, by day (kept two weeks), so today's workout shows as done before Strava syncs. */
 const RUN_FINISHED_KEY = "forma.run.finished";
