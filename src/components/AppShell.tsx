@@ -5,6 +5,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { buttonVariants } from "@/components/ui/button";
 import { useTheme } from "@/lib/theme";
 import { useEffect, useState, type ReactNode } from "react";
+import { readLive } from "@/lib/run-live";
 import { syncPush, useSettings } from "@/lib/push";
 import { NoticeList, useNoticeCount } from "@/components/NoticeCenter";
 import { QuickLog } from "@/components/QuickLog";
@@ -94,6 +95,12 @@ export function AppShell({ children }: { children: ReactNode }) {
     worker?.addEventListener("message", onMessage);
     return () => worker?.removeEventListener("message", onMessage);
   }, [navigate]);
+
+  // A guided run in progress (started, not concluded) takes the person back to it when the app opens anywhere else.
+  useEffect(() => {
+    if (readLive() && !(pathname === "/treinos" && new URLSearchParams(window.location.search).get("aba") === "corrida")) void navigate({ to: "/treinos", search: { aba: "corrida" } });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // iPhone: after the keyboard closes, Safari can leave the page shifted by the keyboard's height and the
   // fixed tab bar floats above the bottom of the screen. Re-applying the scroll once the keyboard is gone

@@ -62,24 +62,27 @@ function TreinosPage() {
   const [session, setSession, sessionReady] = useLocal<WorkoutSession | null>(KEYS.session, null);
   const [history, setHistory] = useHistory();
   const [share, setShare] = useState<ShareRequest | null>(null);
-  const [loadInputs, setLoadInputs] = useState<Record<string, string>>({});
+  // What is typed or open during a workout but not saved in a set yet survives a reload (this device, this workout).
+  const [ui] = useState(readWorkoutUi);
+  const uiChecked = useRef(false);
+  const [loadInputs, setLoadInputs] = useState<Record<string, string>>(ui?.loadInputs ?? {});
   // Weight typed on each side, per exercise logged per side; the right side follows the left until it is typed.
-  const [sideInputs, setSideInputs] = useState<Record<string, { l?: string; r?: string }>>({});
+  const [sideInputs, setSideInputs] = useState<Record<string, { l?: string; r?: string }>>(ui?.sideInputs ?? {});
   const [perSidePref, setPerSidePref] = useLocal<Record<string, boolean>>(KEYS.perSide, {});
   const isPerSide = (ex: Exercise) => perSidePref[ex.id] ?? perSideByDefault(ex);
-  const [repsInputs, setRepsInputs] = useState<Record<string, string>>({});
+  const [repsInputs, setRepsInputs] = useState<Record<string, string>>(ui?.repsInputs ?? {});
   // Reps left after the set (optional), per exercise; it stays chosen for the next sets like the weight does.
-  const [rirInputs, setRirInputs] = useState<Record<string, number | null>>({});
+  const [rirInputs, setRirInputs] = useState<Record<string, number | null>>(ui?.rirInputs ?? {});
   const [notes, setNotes] = useLocal<Record<string, string>>(KEYS.exNotes, {});
   const [maxTests, setMaxTests] = useLocal<Record<string, MaxTest>>(KEYS.maxTests, {});
   const [testing, setTesting] = useState<Exercise | null>(null);
   const [methodOpen, setMethodOpen] = useState(false);
   // Time-based sets (plank): the time chosen for each exercise, and the countdown that is running (one at a time).
-  const [holdTimes, setHoldTimes] = useState<Record<string, number>>({});
-  const [hold, setHold] = useState<{ item: number; endsAt: number } | null>(null);
+  const [holdTimes, setHoldTimes] = useState<Record<string, number>>(ui?.holdTimes ?? {});
+  const [hold, setHold] = useState<{ item: number; endsAt: number } | null>(ui?.hold ?? null);
   const [dayIdx, setDayIdx] = useState<number | null>(null);
   // Exercises are collapsed cards; one opens at a time to show its sets, reps and loads.
-  const [openItem, setOpenItem] = useState<number | null>(null);
+  const [openItem, setOpenItem] = useState<number | null>(ui?.openItem ?? null);
   // Focus mode: during a workout, one exercise at a time in full screen (kept per device).
   // Connected Spotify adds the mini player to focus mode's top bar, so the exercise starts lower.
   const [spotifyAuth] = useLocal<SpotifyAuth | null>(SPOTIFY_KEY, null);
@@ -114,6 +117,17 @@ function TreinosPage() {
   const [cardioNow] = useLocal<CardioRecord[]>(cardioKey(today()), []);
 
   useWakeLock(!!session);
+
+  // Saved with the workout's start time: inputs of another (or no) workout are dropped once the account has loaded.
+  useEffect(() => {
+    if (!sessionReady) return;
+    if (!session) { clearWorkoutUi(); uiChecked.current = true; return; }
+    if (ui && ui.startedAt !== session.startedAt && !uiChecked.current) {
+      setLoadInputs({}); setSideInputs({}); setRepsInputs({}); setRirInputs({}); setHoldTimes({}); setHold(null); setOpenItem(null);
+    }
+    uiChecked.current = true;
+    writeWorkoutUi({ startedAt: session.startedAt, loadInputs, sideInputs, repsInputs, rirInputs, holdTimes, hold, openItem });
+  }, [sessionReady, session?.startedAt, loadInputs, sideInputs, repsInputs, rirInputs, holdTimes, hold, openItem]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Plans saved before single rep targets still carry ranges like "6–10"; convert them once.
   useEffect(() => {
@@ -750,9 +764,6 @@ function TreinosPage() {
               <button type="button" onClick={() => toggleFocus(true)} aria-label="Modo foco: um exercício por vez em tela cheia" title="Modo foco"
                 className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><Maximize2 className="h-5 w-5" /></button>
             )}
-            <button type="button" onClick={() => { if (confirm("Cancelar o treino? O tempo não será salvo.")) { cancelRestPush(); setHold(null); setSession(null); setLoadInputs({}); setRepsInputs({}); setRirInputs({}); } }}
-              aria-label="Cancelar o treino" title="Cancelar o treino"
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-destructive"><X className="h-5 w-5" /></button>
           </div>
           <SpotifyBar className="mb-0.5 mr-1.5 mt-1.5" />
         </div>
@@ -2571,4 +2582,20 @@ function MethodDialog({ open, onClose, method }: { open: boolean; onClose: () =>
       </DialogContent>
     </Dialog>
   );
+}
+
+/** Unsaved inputs of the workout in progress (localStorage): typed weights and reps, the open exercise, a plank countdown. */
+const WORKOUT_UI_KEY = "forma.session.ui";
+type WorkoutUi = {
+  startedAt: number; loadInputs: Record<string, string>; sideInputs: Record<string, { l?: string; r?: string }>; repsInputs: Record<string, string>;
+  rirInputs: Record<string, number | null>; holdTimes: Record<string, number>; hold: { item: number; endsAt: number } | null; openItem: number | null;
+};
+function readWorkoutUi(): WorkoutUi | null {
+  try { return JSON.parse(localStorage.getItem(WORKOUT_UI_KEY) ?? "null") as WorkoutUi | null; } catch { return null; }
+}
+function writeWorkoutUi(ui: WorkoutUi) {
+  try { localStorage.setItem(WORKOUT_UI_KEY, JSON.stringify(ui)); } catch { /* private mode */ }
+}
+function clearWorkoutUi() {
+  try { localStorage.removeItem(WORKOUT_UI_KEY); } catch { /* private mode */ }
 }
