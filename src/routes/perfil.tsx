@@ -12,7 +12,7 @@ import { useThemePreference } from "@/lib/theme";
 import { logout, useAuth } from "@/lib/auth";
 import { MethodPicker } from "@/components/MethodPicker";
 import { CalibrationCard } from "@/components/CalibrationCard";
-import { AchievementsGrid, JourneyCard } from "@/components/Achievements";
+import { QuickLinks } from "@/components/QuickLinks";
 import { RegenerateDialog } from "@/components/RegenerateDialog";
 
 export const Route = createFileRoute("/perfil")({
@@ -105,6 +105,7 @@ function PerfilPage() {
           <p className="max-w-xl text-muted-foreground">Usamos a fórmula Mifflin-St Jeor para calorias e um método de divisão de treino adequado aos seus dias disponíveis.</p>
         </div>
       ) : saved && <PageHeader context="Perfil" title={saved.name || "Seu perfil"} />}
+      {!showForm && saved && <QuickLinks profile={saved} />}
 
       {!showForm && saved ? <>
         {latest && Math.abs(latest.kg - saved.weight) >= 0.5 && (
@@ -226,8 +227,6 @@ function PerfilPage() {
         toast.success(weekendExtra ? `Fim de semana com +${weekendExtra} kcal por dia` : "Mesma meta todos os dias");
       }} />}
 
-      {!showForm && saved && <Section label="Sua jornada"><JourneyCard profile={saved} /></Section>}
-      {!showForm && saved && <Section label="Conquistas"><AchievementsGrid profile={saved} /></Section>}
       {!showForm && <Settings2 />}
 
       {showForm && (

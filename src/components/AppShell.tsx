@@ -224,7 +224,7 @@ function JourneyBadge({ profile }: { profile: Profile | null }) {
   const j = useJourney(profile);
   const pct = Math.round((j.inLevel / LEVEL_XP) * 100);
   return (
-    <Link to="/perfil" hash="jornada" aria-label={`Nível ${j.level}, ${j.name}: ${j.inLevel} de ${LEVEL_XP} XP`}
+    <Link to="/evolucao" hash="jornada" aria-label={`Nível ${j.level}, ${j.name}: ${j.inLevel} de ${LEVEL_XP} XP`}
       className="pressable flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-0.5 lg:flex-none xl:w-56">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-reward font-display text-lg font-extrabold text-on-reward">{j.ready ? j.level : "·"}</span>
       <span className="min-w-0 flex-1 lg:hidden xl:block">

@@ -104,7 +104,7 @@ export function AchievementWatcher({ profile }: { profile: Profile }) {
       <div className="min-w-0 flex-1">
         <p className="font-bold">{recent.length === 1 ? `Conquista nova: ${recent[0]!.title}` : `${recent.length} conquistas novas`}</p>
         <p className="text-sm text-muted-foreground">{recent.length === 1 ? recent[0]!.how : recent.map((a) => a.title).join(" · ")}</p>
-        <Link to="/perfil" hash="conquistas" className="mt-1 inline-flex min-h-11 items-center text-sm font-bold text-primary underline underline-offset-4">Ver todas as conquistas</Link>
+        <Link to="/evolucao" hash="conquistas" className="mt-1 inline-flex min-h-11 items-center text-sm font-bold text-primary underline underline-offset-4">Ver todas as conquistas</Link>
       </div>
       <button type="button" aria-label="Fechar" onClick={() => setHidden(true)} className="-m-2.5 grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground"><X className="h-5 w-5" /></button>
     </section>
