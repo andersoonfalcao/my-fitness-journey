@@ -2,7 +2,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ScreenSkeleton } from "@/components/ui/skeleton";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
-import { Activity, FileUp, Loader2, Trash2 } from "lucide-react";
+import { Activity, ChevronDown, FileUp, Loader2, Scale, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { IconSquare, ListGroup, ListRow, PageHeader, Section } from "@/components/ui/page";
+import { CoachMission } from "@/components/DayJourney";
 import { toast } from "sonner";
 import { Area, CartesianGrid, ComposedChart, Legend, Line, LineChart, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { BodyMeasures } from "@/components/BodyMeasures";
@@ -14,7 +17,7 @@ import { FitnessCard } from "@/components/FitnessCard";
 import { fmtKg, KEYS, roundKg, searchDay, today, useLocal, type BodyEntry, type Profile, type WeightEntry } from "@/lib/store";
 import { NeedProfile } from "@/components/AppShell";
 import { WeightPace } from "@/components/WeightInsights";
-import { weightTrend } from "@/lib/insights";
+import { addDays, weightTrend } from "@/lib/insights";
 
 export const Route = createFileRoute("/corpo")({
   head: () => ({
@@ -173,19 +176,31 @@ function CorpoPage() {
   const firstReading = readings[0];
 
   const tabs = (
-    <div className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="Corpo">
+    <div className="grid grid-cols-2 gap-1 rounded-2xl bg-muted p-1" role="tablist" aria-label="Corpo">
       {([["registrar", "Registrar", {}], ["evolucao", "Evolução", { aba: "evolucao" }]] as const).map(([value, label, search]) => (
         <Link key={value} to="/corpo" search={search} replace role="tab" aria-selected={tab === value}
-          className={`rounded-full py-2 text-center text-sm font-bold ${tab === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+          className={`rounded-xl py-2 text-center text-sm font-bold ${tab === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
           {label}
         </Link>
       ))}
     </div>
   );
 
+  const lastDate = sorted.at(-1)?.date;
+  const daysSince = lastDate ? Math.round((Date.parse(`${today()}T12:00:00`) - Date.parse(`${lastDate}T12:00:00`)) / 86400000) : null;
+  const monthAgo = [...sorted].reverse().find((w) => w.date <= addDays(today(), -28));
+  const monthChange = monthAgo ? last - monthAgo.kg : null;
+  const towardGoal = monthChange !== null && Math.sign(monthChange) === Math.sign(profile.goalWeight - last);
+  const mission = daysSince === null ? "Registre a primeira pesagem: de manhã, em jejum, depois do banheiro. É a base para eu calcular seu ritmo."
+    : daysSince >= 7 ? `Faz ${daysSince} dias sem pesar. Uma pesagem pela manhã, em jejum, mantém o ritmo e a previsão da meta em dia.`
+    : monthChange !== null && Math.abs(monthChange) >= 0.1 ? `Você ${monthChange < 0 ? "perdeu" : "ganhou"} ${fmtKg(Math.abs(monthChange))} kg em 30 dias${towardGoal ? ", no caminho da meta" : ""}. Que tal tirar as medidas também?`
+    : "Peso registrado. As medidas de cintura e braço mostram se o que muda é gordura ou músculo.";
+  const recent = [...sorted].reverse().slice(0, 4);
+  const dayLabel = (d: string) => d === today() ? "Hoje" : d === addDays(today(), -1) ? "Ontem" : new Date(`${d}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" });
+
   return (
-    <div className="space-y-6">
-      <h1 className="text-4xl font-extrabold">Corpo</h1>
+    <div className="space-y-5">
+      <PageHeader context={daysSince === null ? "Nenhuma pesagem ainda" : `Última pesagem: ${daysSince === 0 ? "hoje" : daysSince === 1 ? "ontem" : `há ${daysSince} dias`}`} title="Corpo" />
       {tabs}
 
       {tab === "evolucao" ? (<>
@@ -227,7 +242,7 @@ function CorpoPage() {
       </section>
 
       <section id="evolucao" className="scroll-mt-24 rounded-2xl surface-card p-4 sm:p-6">
-        <h2 className="mb-3 px-2 text-lg font-bold sm:px-0">Evolução do peso</h2>
+        <h2 className="mb-3 px-2 font-display text-lg font-bold sm:px-0">Evolução do peso</h2>
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={sorted.map((w) => ({ ...w, label: fmt(w.date) }))}>
@@ -267,7 +282,7 @@ function CorpoPage() {
       </section>
 
       <section className="space-y-5 rounded-2xl surface-card p-6">
-        <h2 className="text-2xl font-bold">Bioimpedância</h2>
+        <h2 className="font-display text-lg font-bold">Bioimpedância</h2>
         {!latest && <EmptyState compact icon={Activity} title="Nenhuma medição ainda">Registre a bioimpedância na aba Registrar para acompanhar gordura e massa magra.</EmptyState>}
 
         {latest && (
@@ -347,32 +362,64 @@ function CorpoPage() {
 
       <FitnessCard profile={profile} />
       </>) : (<>
-      <section id="pesagem" className="scroll-mt-24 rounded-2xl surface-card p-6">
-        <h2 className="text-xl font-bold">Pesagem</h2>
-        <p className="text-sm text-muted-foreground">
-          {sorted.length ? <>Última: <b className="text-foreground">{fmtKg(last)} kg</b> em {new Date(sorted.at(-1)!.date + "T12:00").toLocaleDateString("pt-BR")}</> : "Nenhuma pesagem ainda."}
-        </p>
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-          <input type="date" aria-label="Data da pesagem" value={date} onChange={(e) => setDate(e.target.value)} className="col-span-2 min-w-0 rounded-xl border border-input bg-card px-3 py-2.5" />
-          <span className="flex min-w-0 items-center rounded-xl border border-input bg-card pr-3 sm:w-36">
-            <input inputMode="decimal" aria-label="Peso da pesagem em kg" placeholder="Ex: 78,45" value={kg} onChange={(e) => setKg(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && add()} className="w-full min-w-0 bg-transparent px-3 py-2.5 outline-none" />
-            <span className="text-sm text-muted-foreground">kg</span>
-          </span>
-          <button onClick={add} className="min-h-11 rounded-full bg-accent px-6 font-bold text-accent-foreground">Salvar</button>
-          {dia && dia !== today() && <Link to="/calendario" search={{ dia }} className="col-span-2 inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Voltar ao calendário</Link>}
-        </div>
-      </section>
+      <CoachMission text={mission} action={daysSince !== null && daysSince < 7 ? { label: "Registrar medidas", onClick: () => document.getElementById("medidas")?.scrollIntoView({ behavior: "smooth" }) } : undefined} />
 
-      <section id="bioimpedancia" className="scroll-mt-24 rounded-2xl surface-card p-6">
-        <h2 className="text-xl font-bold">Bioimpedância</h2>
+      <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="space-y-5">
+      <Section label="Pesagem" id="pesagem">
+        <div className="space-y-3 rounded-2xl surface-card p-4">
+          <label className="block text-sm font-semibold text-muted-foreground">
+            Data
+            <input type="date" aria-label="Data da pesagem" value={date} max={today()} onChange={(e) => setDate(e.target.value)} className="mt-1 block h-12 w-full min-w-0 rounded-xl border border-input bg-muted/50 px-3 font-semibold text-foreground" />
+          </label>
+          <label className="block text-sm font-semibold text-muted-foreground">
+            Peso
+            <span className="mt-1 flex h-12 min-w-0 items-center rounded-xl border border-input bg-muted/50 pr-3">
+              <input inputMode="decimal" aria-label="Peso da pesagem em kg" placeholder={fmtKg(last)} value={kg} onChange={(e) => setKg(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && add()} className="w-full min-w-0 bg-transparent px-3 font-display text-lg font-bold text-foreground outline-none" />
+              <span className="text-sm text-muted-foreground">kg</span>
+            </span>
+          </label>
+          <Button type="button" size="lg" onClick={add} className="w-full">Salvar pesagem</Button>
+          {dia && dia !== today() && <Link to="/calendario" search={{ dia }} className="inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">Voltar ao calendário</Link>}
+        </div>
+      </Section>
+
+      {recent.length > 0 && (
+        <Section label="Últimas pesagens" action={<Link to="/corpo" search={{ aba: "evolucao" }} hash="evolucao" className="text-sm font-semibold underline underline-offset-4">Ver todas</Link>}>
+          <ListGroup>
+            {recent.map((w, i) => {
+              const prev = recent[i + 1] ?? sorted[sorted.length - recent.length - 1];
+              const diff = prev ? w.kg - prev.kg : null;
+              return <ListRow key={w.date} icon={Scale} tone="green" label={<span className="first-letter:uppercase">{dayLabel(w.date)}</span>}
+                sub={diff === null ? "primeira pesagem" : `${diff > 0 ? "+" : diff < 0 ? "−" : ""}${fmtKg(Math.abs(diff))} kg`} value={`${fmtKg(w.kg)} kg`} />;
+            })}
+          </ListGroup>
+        </Section>
+      )}
+      </div>
+
+      <div className="space-y-5">
+      <div id="medidas" className="scroll-mt-24">
+        <BodyMeasures profile={profile} part="registrar" />
+      </div>
+
+      <Section label="Bioimpedância">
+      <details id="bioimpedancia" className="group scroll-mt-24 rounded-2xl surface-card" open={reading || !!savedDate || Object.keys(bio).length > 0 || undefined}>
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
+          <IconSquare icon={Activity} tone="orange" />
+          <span className="min-w-0 flex-1 font-semibold">Registrar bioimpedância{latest && <span className="block text-sm font-normal text-muted-foreground">última em {new Date(latest.date + "T12:00").toLocaleDateString("pt-BR")}</span>}</span>
+          <span className="text-sm font-semibold text-muted-foreground">Ler com a IA</span>
+          <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <div className="border-t border-border p-4">
         <p className="text-sm text-muted-foreground">
           Envie a foto ou o PDF do laudo para a IA preencher os números, ou copie da balança. Preencha só o que ela mostrar.
           {latest && <> Última medição em {new Date(latest.date + "T12:00").toLocaleDateString("pt-BR")}.</>}
         </p>
         <input ref={fileInput} type="file" accept="image/*,application/pdf" className="sr-only" aria-label="Foto ou PDF da bioimpedância" onChange={(e) => void readFile(e.target.files?.[0])} />
         <button type="button" onClick={() => fileInput.current?.click()} disabled={reading}
-          className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border-2 border-accent px-5 font-bold text-accent disabled:opacity-60 sm:w-auto">
+          className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-[14px] border-2 border-foreground px-5 font-bold disabled:opacity-60 sm:w-auto">
           {reading ? <><Loader2 className="h-4 w-4 animate-spin" />Lendo o laudo…</> : <><FileUp className="h-4 w-4" />Ler foto ou arquivo com a IA</>}
         </button>
         {extras.length > 0 && <p className="mt-2 text-xs text-muted-foreground">Também li: {extras.join("; ")}. Entra na análise ao salvar.</p>}
@@ -392,7 +439,7 @@ function CorpoPage() {
             </label>
           ))}
         </div>
-        <button onClick={addBio} disabled={reading} className="min-h-11 mt-4 rounded-full bg-accent px-6 py-2.5 font-bold text-accent-foreground disabled:opacity-60">Salvar medição</button>
+        <Button type="button" onClick={addBio} disabled={reading} className="mt-4">Salvar medição</Button>
         {savedDate && (() => {
           const saved = body.find((b) => b.date === savedDate);
           return saved ? (
@@ -407,9 +454,11 @@ function CorpoPage() {
             </div>
           ) : null;
         })()}
-      </section>
-
-      <BodyMeasures profile={profile} part="registrar" />
+        </div>
+      </details>
+      </Section>
+      </div>
+      </div>
       </>)}
     </div>
   );

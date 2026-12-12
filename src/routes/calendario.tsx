@@ -1,7 +1,9 @@
 import { ScreenSkeleton } from "@/components/ui/skeleton";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, Dumbbell, Share2 } from "lucide-react";
+import { ArrowLeft, CalendarRange, CheckCheck, ChevronLeft, ChevronRight, Droplets, Dumbbell, Flame, HeartPulse, LineChart, Scale, Share2, Target, Utensils, type LucideIcon } from "lucide-react";
+import { ListGroup, ListRow, PageHeader, Section, type Tone } from "@/components/ui/page";
+import { CoachMission } from "@/components/DayJourney";
 import { NeedProfile, useCloseCalendar } from "@/components/AppShell";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DayClose } from "@/components/DayClose";
@@ -118,6 +120,7 @@ function CalendarPage() {
   };
 
   const dates = monthGrid(month).filter((d): d is string => !!d && d <= now);
+  const monthName = cap(new Date(`${month}-01T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" }));
   const all = dates.map(dayData);
   const logged = all.filter((d) => d.eaten.length > 0);
   const monthWeights = weights.filter((w) => w.date.startsWith(month)).sort((a, b) => a.date.localeCompare(b.date));
@@ -125,19 +128,27 @@ function CalendarPage() {
   // Cardio of the month: Strava activities other than weight training, plus the app's cardio still waiting for Strava.
   const cardioCount = strava.filter(isCardio).length + cardio.length;
   const cardioKm = strava.filter(isCardio).reduce((s, a) => s + a.distanceM, 0);
-  const summary: [string, string][] = [
-    ["dias com treino", String(all.filter((d) => d.trained).length)],
-    ["dias com refeições", String(logged.length)],
-    ["média de calorias", logged.length ? `${Math.round(logged.reduce((s, d) => s + d.kcal, 0) / logged.length).toLocaleString("pt-BR")} kcal` : "—"],
-    ["dias na meta de calorias", String(all.filter((d) => d.onCalories).length)],
-    ["dias na meta de água", String(all.filter((d) => d.waterMl >= d.goal.waterMl).length)],
-    // Distance as the number and the count in the label, so the value fits half a phone screen.
+  const trainedDays = all.filter((d) => d.trained).length;
+  const summary: [string, string, LucideIcon, Tone][] = [
+    ["Dias com treino", String(trainedDays), Dumbbell, "green"],
+    ["Dias com refeições", String(logged.length), Utensils, "teal"],
+    ["Média de calorias", logged.length ? `${Math.round(logged.reduce((s, d) => s + d.kcal, 0) / logged.length).toLocaleString("pt-BR")} kcal` : "—", Flame, "orange"],
+    ["Dias na meta de calorias", String(all.filter((d) => d.onCalories).length), Target, "green"],
+    ["Dias na meta de água", String(all.filter((d) => d.waterMl >= d.goal.waterMl).length), Droplets, "blue"],
     cardioKm > 0
-      ? [`de cardio · ${cardioCount} ${cardioCount === 1 ? "atividade" : "atividades"}`, `${km(cardioKm)} km`]
-      : [cardioCount === 1 ? "atividade de cardio" : "atividades de cardio", cardioCount ? String(cardioCount) : "—"],
-    ["peso no mês", weightChange === null ? "—" : `${weightChange > 0 ? "+" : ""}${fmtKg(weightChange)} kg`],
-    ["dias finalizados", String(closedDays.length)],
+      ? [`Cardio · ${cardioCount} ${cardioCount === 1 ? "atividade" : "atividades"}`, `${km(cardioKm)} km`, HeartPulse, "strava"]
+      : ["Atividades de cardio", cardioCount ? String(cardioCount) : "—", HeartPulse, "strava"],
+    ["Peso no mês", weightChange === null ? "—" : `${weightChange > 0 ? "+" : ""}${fmtKg(weightChange)} kg`, Scale, "blue"],
+    ["Dias finalizados", String(closedDays.length), CheckCheck, "violet"],
   ];
+  // The coach's reading of the month: training against the plan so far.
+  const elapsedWeeks = Math.max(1, dates.length / 7);
+  const expected = Math.round(profile.days * elapsedWeeks);
+  const isNow = month === now.slice(0, 7);
+  const monthWord = monthName.split(" ")[0]!.toLowerCase();
+  const mission = !isNow ? `Em ${monthWord} foram ${trainedDays} dias com treino e ${logged.length} com refeições registradas. Toque num dia para ver os números.`
+    : trainedDays >= expected ? `${cap(monthWord)} está no ritmo: ${trainedDays} ${trainedDays === 1 ? "dia" : "dias"} com treino em ${dates.length} dias. Toque num dia para ver os detalhes.`
+    : `${cap(monthWord)} está devagar: ${trainedDays} ${trainedDays === 1 ? "dia" : "dias"} com treino em ${dates.length}, o plano pede uns ${expected}. Que tal ver a semana de treinos?`;
 
   const shift = (delta: number) => {
     const d = new Date(`${month}-01T12:00:00`);
@@ -147,40 +158,22 @@ function CalendarPage() {
     setSelected(null);
   };
   const sel = selected ? dayData(selected) : null;
-  const monthName = cap(new Date(`${month}-01T12:00:00`).toLocaleDateString("pt-BR", { month: "long", year: "numeric" }));
 
   return (
-    <div className="space-y-6">
-      {/* A screen like the others: back arrow and title, the month switcher below (it used to be a page with an X). */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <button type="button" onClick={closeCalendar} aria-label="Voltar" title="Voltar"
-            className="-ml-2 grid h-11 w-11 place-items-center rounded-full hover:bg-muted"><ArrowLeft className="h-5 w-5" /></button>
-          <h1 className="type-h1">Calendário</h1>
-        </div>
-        <div className="flex items-center justify-between gap-1 rounded-2xl surface-card p-1">
+    <div className="space-y-5">
+      <div className="flex items-end gap-1">
+        <button type="button" onClick={closeCalendar} aria-label="Voltar" title="Voltar"
+          className="-ml-2 mb-0.5 grid h-11 w-11 shrink-0 place-items-center rounded-full hover:bg-muted"><ArrowLeft className="h-6 w-6" /></button>
+        <PageHeader context={monthName} title="Calendário" />
+      </div>
+
+      <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
+      <section className="rounded-2xl surface-card p-3 sm:p-5">
+        <div className="mb-2 flex items-center justify-between gap-1">
           <button type="button" onClick={() => shift(-1)} aria-label="Mês anterior" className="grid h-11 w-11 place-items-center rounded-xl hover:bg-muted"><ChevronLeft className="h-5 w-5" /></button>
           <span className="text-center font-display text-lg font-bold">{monthName}</span>
           <button type="button" onClick={() => shift(1)} disabled={month >= now.slice(0, 7)} aria-label="Próximo mês" className="grid h-11 w-11 place-items-center rounded-xl hover:bg-muted disabled:opacity-30"><ChevronRight className="h-5 w-5" /></button>
         </div>
-      </div>
-
-      <Link to="/semana" className="flex min-h-14 items-center justify-between gap-3 rounded-2xl surface-card px-5 py-3">
-        <span className="min-w-0">
-          <span className="block font-bold">Resumo da semana</span>
-          <span className="block text-xs text-muted-foreground">A semana comparada com a anterior, com comentário da IA</span>
-        </span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
-      </Link>
-      <Link to="/mes" search={{ m: month }} className="flex min-h-14 items-center justify-between gap-3 rounded-2xl surface-card px-5 py-3">
-        <span className="min-w-0">
-          <span className="block font-bold">Retrospectiva de {new Date(`${month}-01T12:00:00`).toLocaleDateString("pt-BR", { month: "long" })}</span>
-          <span className="block text-xs text-muted-foreground">{month === now.slice(0, 7) ? "O mês até hoje, " : "O mês inteiro, "}comparado com o anterior, com os recordes</span>
-        </span>
-        <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
-      </Link>
-
-      <section className="rounded-2xl surface-card p-3 sm:p-5">
         <div className="grid grid-cols-7 gap-1 text-center text-xs font-bold uppercase text-muted-foreground">
           {WEEK.map((w) => <div key={w} className="py-1">{w}</div>)}
         </div>
@@ -200,7 +193,7 @@ function CalendarPage() {
                 aria-pressed={isSel}
                 className={`flex aspect-square flex-col items-center justify-between rounded-2xl p-1 text-sm transition sm:p-2 ${
                   isSel ? "bg-primary text-primary-foreground" : future ? "opacity-30" : "hover:bg-muted"
-                } ${date === now && !isSel ? "ring-2 ring-accent" : ""}`}
+                } ${date === now && !isSel ? "bg-primary text-primary-foreground shadow-[0_3px_0_var(--accent-step)]" : ""}`}
               >
                 <span className={`font-display font-bold ${d?.closed && !isSel ? "text-accent" : ""}`}>{Number(date.slice(8))}</span>
                 {d && (
@@ -330,17 +323,21 @@ function CalendarPage() {
         </DialogContent>
       </Dialog>
 
-      <section className="rounded-2xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_70%)] p-6 shadow-sm">
-        <h2 className="text-2xl font-bold">Resumo de {monthName.split(" ")[0]!.toLowerCase()}</h2>
-        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {summary.map(([label, value]) => (
-            <div key={label}>
-              <div className="whitespace-nowrap font-display text-2xl font-extrabold tabular-nums">{value}</div>
-              <div className="text-xs opacity-75">{label}</div>
-            </div>
-          ))}
-        </div>
-      </section>
+      <div className="space-y-5">
+        <CoachMission text={mission} action={isNow && trainedDays < expected ? { label: "Ver a semana", to: "/treinos" } : undefined} />
+        <Section label={`Resumo de ${monthWord}`}>
+          <ListGroup>
+            {summary.map(([label, value, icon, tone]) => <ListRow key={label} icon={icon} tone={tone} label={label} value={value} />)}
+          </ListGroup>
+        </Section>
+        <Section label="Relatórios">
+          <ListGroup>
+            <ListRow icon={CalendarRange} tone="blue" label="Resumo da semana" sub="Comparada com a anterior, com comentário da IA" link={{ to: "/semana" }} />
+            <ListRow icon={LineChart} tone="violet" label={`Retrospectiva de ${monthWord}`} sub={isNow ? "O mês até hoje, com os recordes" : "O mês inteiro, com os recordes"} link={{ to: "/mes", search: { m: month } }} />
+          </ListGroup>
+        </Section>
+      </div>
+      </div>
 
       <ShareDialog request={share} onClose={() => setShare(null)} />
       <StravaActivityDialog activity={activity} onClose={() => setActivity(null)} />

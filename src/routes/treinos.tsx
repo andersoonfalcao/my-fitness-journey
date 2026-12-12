@@ -34,6 +34,8 @@ import { AutoPlaylistRow, SpotifyBar, startWorkoutMusic } from "@/components/Spo
 import { SPOTIFY_KEY, type SpotifyAuth } from "@/lib/spotify";
 import { CYCLE_WEEKS, PROGRAM_WEEKS, programAt, referenceMax, rirText, weekLoad, type MaxTest } from "@/lib/program";
 import { workoutCard } from "@/lib/share-card";
+import { PageHeader } from "@/components/ui/page";
+import { CoachMission } from "@/components/DayJourney";
 import { barKg, dropVolume, lastRecordBefore, loadAdvice, muscleRecovery, perSideByDefault, personalRecords, platesPerSide, recordTotal, repsOfSet, setsByGroup, sideTotal, sidesOfSet, sidesText, strengthHistory, sumKg, volume, warmupSets, weekStart, type PersonalRecord, type SetValues } from "@/lib/workout-stats";
 import { askRestNotifications, notifyRestOver, useWakeLock } from "@/lib/workout-device";
 import { cancelRestPush, deviceId, scheduleRestPush, useSettings } from "@/lib/push";
@@ -664,9 +666,22 @@ function TreinosPage() {
       .filter((entry) => entry.exerciseId === exerciseId)
       .sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
 
+  // The coach's mission for the workout shown: the load to try on the first lift that is ready to go up.
+  const heroItems = day.items;
+  const setsTotal = heroItems.reduce((n, it) => n + it.sets, 0);
+  const setsDoneNow = session && sessionIdx === active ? heroItems.reduce((n, _it, k) => n + (session.sets?.[k] ?? 0), 0) : 0;
+  const upgrade = heroItems.map((it) => byId(it.exId)).map((ex) => ({ ex, advice: adviceFor(ex) })).find((x) => x.advice?.kind === "subir");
+  const upKg = upgrade?.advice?.kgFor(0);
+  const workoutMission = session && sessionIdx === active
+    ? `${setsDoneNow} de ${setsTotal} séries feitas. ${upgrade && upKg ? `No ${upgrade.ex.name.toLowerCase()}, tente ${formatKg(upKg)} hoje.` : "Descanse entre as séries e mantenha a carga."}`
+    : viewingDone ? `${day.name} feito hoje. O próximo da sequência, ${plan.days[nextIdx]!.name}, libera amanhã.`
+    : upgrade && upKg ? `${day.name}: ${upgrade.advice!.reason.replace(/\.$/, "")}. No ${upgrade.ex.name.toLowerCase()}, tente ${formatKg(upKg)}.`
+    : `${day.name} tem ${heroItems.length} exercícios e ${setsTotal} séries, uns ${profile.minutes} minutos.`;
+
   return (
-    <div className="space-y-6">
-      <h1 className="type-h1">Treinos</h1>
+    <div className="space-y-5">
+
+      <PageHeader context={tab === "corrida" ? "Plano de corrida" : tab === "cardio" ? "Cardio" : tab === "historico" ? `${history.length} ${history.length === 1 ? "treino feito" : "treinos feitos"}` : plan.method} title="Treinos" />
 
       {/* The gym screen stays short: what was done (history, Strava, weekly sets) lives in its own tab. */}
       {/* Each tab takes the width of its name, so "Histórico" and its count are never cut on a narrow phone. */}
@@ -743,22 +758,18 @@ function TreinosPage() {
         </div>
       )}
 
-      <section className="flex items-center gap-3 rounded-2xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_65%)] p-4 shadow-sm sm:p-5">
+      <CoachMission text={workoutMission} action={!session && !viewingDone && active === nextIdx && !lockedToday ? { label: "Ver exercícios", onClick: () => document.getElementById("exercicio-0")?.scrollIntoView({ behavior: "smooth", block: "start" }) } : undefined} />
+
+      <section className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <div className="type-overline text-accent">
-            {viewingDone ? "Concluído hoje" : isCurrentClass ? `Aula ${classNumber}` : lockedToday && active === nextIdx ? "Próximo treino" : active < nextIdx ? "Já feito nesta sequência" : "Próximos treinos"} · {day.name}
-          </div>
-          <h2 className="mt-1 line-clamp-2 text-balance font-display text-xl font-bold leading-tight sm:text-3xl">{musclesOf(items.map((it) => it.exId))}</h2>
-          {/* The method's name flows after the count and wraps inside the card, however long it is. */}
-          <p className="mt-1 text-sm leading-snug"><span className="text-muted-foreground">{items.length} exercícios · </span>
-            <button type="button" onClick={() => setMethodOpen(true)} className="inline break-words py-1 text-left font-semibold underline-offset-4 hover:underline">{plan.method}<Info className="ml-1 inline h-4 w-4 align-[-3px] text-accent" aria-label="Como o forma monta seu treino" /></button></p>
-          {openItem !== null && items[openItem] && (
-            <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold">
-              <span className="inline-block h-2.5 w-2.5 rounded-full bg-accent" />agora: {byId(items[openItem]!.exId).name}
-            </p>
-          )}
+          <p className="type-overline text-muted-foreground">
+            {viewingDone ? "Concluído hoje" : isCurrentClass ? `Aula ${classNumber}` : lockedToday && active === nextIdx ? "Próximo treino" : active < nextIdx ? "Já feito nesta sequência" : "Próximos treinos"} · treino {active + 1} de {plan.days.length}
+          </p>
+          <h2 className="type-h2 mt-0.5">{day.name}</h2>
+          <p className="mt-1 text-sm leading-snug text-muted-foreground">{musclesOf(items.map((it) => it.exId))} · {items.length} exercícios · ~{profile.minutes} min</p>
+          <button type="button" onClick={() => setMethodOpen(true)} className="mt-1 inline-flex min-h-9 items-center gap-1 text-left text-sm font-semibold underline-offset-4 hover:underline">{plan.method}<Info className="h-4 w-4" aria-label="Como o forma monta seu treino" /></button>
         </div>
-        <BodyMap exIds={items.map((it) => it.exId)} focus={openItem !== null ? items[openItem]?.exId : null} className="shrink-0 rounded-2xl bg-muted px-2 py-2 text-foreground" />
+        <BodyMap exIds={items.map((it) => it.exId)} focus={openItem !== null ? items[openItem]?.exId : null} size="sm" className="shrink-0 rounded-2xl bg-muted px-2 py-2 text-foreground" />
       </section>
 
       {session ? (
@@ -945,25 +956,33 @@ function TreinosPage() {
                 : `scroll-mt-36 overflow-hidden rounded-2xl border transition-[border-color,box-shadow] duration-200 ${finished ? "border-success/40 bg-success/5" : open ? "border-brand-line bg-card shadow-md ring-1 ring-brand-line" : "surface-card"}`}>
               <button type="button" onClick={() => !focusing && setOpenItem(open ? null : i)} aria-expanded={open} aria-controls={`exercicio-${i}-corpo`}
                 className="flex w-full items-center gap-3 p-3 text-left sm:p-4">
-                <img src={photosFor(ex.id)?.[1] ?? ex.img} alt="" loading="lazy" className={`h-14 w-14 shrink-0 rounded-2xl border border-border object-cover ${focusing && open ? "hidden" : ""}`} />
+                {/* Numbered like the agenda: the position in the workout, ticked once done. */}
+                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border-2 font-display text-base font-bold ${finished ? "border-transparent bg-reward text-on-reward" : open ? "border-foreground bg-foreground text-background" : "border-line-strong"} ${focusing && open ? "hidden" : ""}`} aria-hidden>
+                  {finished ? <Check className="h-5 w-5" strokeWidth={3} /> : i + 1}
+                </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    {isLater && <span className="text-accent">Para depois · </span>}{combo && <span className="text-accent">{combo.label} · {combo.position}/{combo.members.length} · </span>}{GROUP_LABEL[ex.group]} · {ex.equipment}
-                  </span>
+                  {(isLater || combo) && (
+                    <span className="block truncate text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                      {isLater && <span>Para depois · </span>}{combo && <span>{combo.label} · {combo.position}/{combo.members.length}</span>}
+                    </span>
+                  )}
                   <span className="block font-display text-base font-bold leading-tight">
                     {ex.name}
                     {it.extra && <Badge variant="info" className="ml-1.5 align-middle font-sans" title="Você adicionou este exercício ao treino"><Plus aria-hidden />Adicionado</Badge>}
                   </span>
-                  <span className="mt-0.5 block text-sm">
-                    {finished ? (
-                      <b className="text-success-text">Peso total: {exTotal > 0 ? formatKg(exTotal) : "sem carga"}</b>
-                    ) : (
-                      <span className="text-muted-foreground">
-                        <b className="font-display text-foreground">{it.sets}x{it.reps}</b>{repsCount(it.reps) ? "" : " por série"}
-                        {setsDone > 0 && ` · ${setsDone} de ${it.sets} feitas`}
-                      </span>
-                    )}
+                  <span className="mt-0.5 block truncate text-sm text-muted-foreground">
+                    {GROUP_LABEL[ex.group]} · {ex.equipment} · {it.sets} × {it.reps}{repsCount(it.reps) ? "" : " por série"}
                   </span>
+                  {finished ? (
+                    <span className="mt-1 block text-sm font-semibold text-success-text">Peso total: {exTotal > 0 ? formatKg(exTotal) : "sem carga"}</span>
+                  ) : (
+                    <span className="mt-1.5 flex flex-wrap items-center gap-1" aria-label={`${setsDone} de ${it.sets} séries feitas`}>
+                      {Array.from({ length: it.sets }, (_, k) => (
+                        <span key={k} className={`min-w-7 rounded-md px-1.5 py-0.5 text-center text-xs font-bold tabular-nums ${k < setsDone ? "bg-foreground text-background" : "bg-brand-soft text-foreground"}`}>{repsToday[k] ?? it.reps}</span>
+                      ))}
+                      {lastKg != null && lastKg > 0 && <span className="ml-1 text-xs text-muted-foreground">última: {formatKg(lastKg)}</span>}
+                    </span>
+                  )}
                 </span>
                 {finished ? (
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-success text-on-brand animate-pop"><Check className="h-5 w-5" strokeWidth={3} aria-label="Exercício concluído" /></span>
