@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { CustomReminders } from "@/components/CustomReminders";
 import { speak, unlockVoice } from "@/lib/voice";
-import { CLOSED_TEST_SECONDS, disablePush, enablePush, sendClosedAppTest, sendTestReminder, usePushState, useSettings, type Settings } from "@/lib/push";
+import { CLOSED_TEST_SECONDS, disablePush, enablePush, sendClosedAppTest, sendTestReminder, usePushState, useSettings, type Settings, type SmartNotices } from "@/lib/push";
 
 const RESTS = [30, 45, 60, 75, 90, 120, 150, 180];
 const restLabel = (s: number) => (s < 60 ? `${s} segundos` : s % 60 === 0 ? `${s / 60} min` : `${Math.floor(s / 60)} min ${s % 60}s`);
@@ -107,6 +107,14 @@ export function NotificationSettings() {
   );
 }
 
+/** Coach notices (strava-worker/src/smart.ts), each switched on or off on its own. */
+const SMART: [keyof SmartNotices, string, string][] = [
+  ["corrida", "Corrida do dia", "30 min antes do horário em que você costuma correr"],
+  ["proteina", "Proteína faltando", "Às 18:00, quando falta bastante para a meta do dia"],
+  ["peso", "Peso", "Segunda às 08:00: uma semana sem pesar ou peso parado há 3 semanas"],
+  ["sono", "Hora de dormir", "Para dormir 7h30 antes do horário em que você costuma acordar"],
+];
+
 /** Notificações e lembretes: the daily reminder, the weekly summary and the person's own reminders. */
 export function ReminderSettings() {
   const [settings, update] = useSettings();
@@ -147,6 +155,20 @@ export function ReminderSettings() {
           </span>
           <Switch checked={settings.monthlyReview} onCheckedChange={(on) => change({ monthlyReview: on })} />
         </label>
+        <div className="space-y-2 pt-2">
+          <h4 className="text-sm font-bold">Avisos do coach</h4>
+          <div className="divide-y divide-border rounded-2xl bg-muted/60">
+            {SMART.map(([id, title, detail]) => (
+              <label key={id} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3">
+                <span className="min-w-0">
+                  <span className="block text-sm font-semibold">{title}</span>
+                  <span className="block text-xs text-muted-foreground">{detail}</span>
+                </span>
+                <Switch checked={settings.smart[id]} onCheckedChange={(on) => change({ smart: { ...settings.smart, [id]: on } })} />
+              </label>
+            ))}
+          </div>
+        </div>
         <p className="text-xs text-muted-foreground">
           O lembrete aponta refeições sem registro, água abaixo da meta, o treino da semana e se falta fechar o dia.
           {!subscribed && " Para recebê-lo, ative as notificações."}

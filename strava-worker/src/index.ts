@@ -4,10 +4,14 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { pushRoute, runDaily, type NotifyEnv } from "./notify";
 import { healthKeyRoute, ingestHealth } from "./health";
+import { backupRoute, runBackups } from "./backup";
+import { runSmart } from "./smart";
+import { errorsRoute } from "./errors";
+import { ensureWebhook, handleEvent, linkAthlete, toAppActivity, unlinkAthlete, webhookChallenge, type StravaApiActivity, type StravaEnv, type StravaEvent } from "./strava-webhook";
 
 export { RestTimer } from "./notify";
 
-export interface Env extends NotifyEnv {
+export interface Env extends NotifyEnv, StravaEnv {
   TOKENS: KVNamespace;
   STRAVA_CLIENT_ID: string;
   STRAVA_CLIENT_SECRET: string;
@@ -47,7 +51,11 @@ const INVITE_CACHE_S = 600;
  */
 async function invited(env: Env, caller: Caller) {
   if (!caller.email || !caller.verified) return false;
-  if (caller.email === env.ADMIN_EMAIL) return true;
+  if (caller.email === env.ADMIN_EMAIL) {
+    // Remembered so error notices know whose devices to reach.
+    if ((await env.TOKENS.get("admin:uid")) !== caller.uid) await env.TOKENS.put("admin:uid", caller.uid);
+    return true;
+  }
   if (await env.TOKENS.get(`inv:${caller.uid}`)) return true;
   const res = await fetch(
     `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/invites/${encodeURIComponent(caller.email)}`,
@@ -91,13 +99,7 @@ async function accessToken(env: Env, uid: string): Promise<Stored | null> {
   return next;
 }
 
-type StravaActivity = {
-  id: number; name: string; sport_type?: string; type?: string; start_date: string; start_date_local: string;
-  distance?: number; moving_time?: number; elapsed_time?: number; total_elevation_gain?: number;
-  average_heartrate?: number; max_heartrate?: number; kilojoules?: number; calories?: number; average_cadence?: number;
-};
-
-type StravaDetail = StravaActivity & {
+type StravaDetail = StravaApiActivity & {
   elapsed_time?: number; description?: string; average_speed?: number; max_speed?: number;
   average_watts?: number; suffer_score?: number; pr_count?: number; achievement_count?: number; kudos_count?: number;
   device_name?: string; map?: { polyline?: string; summary_polyline?: string };
@@ -105,7 +107,7 @@ type StravaDetail = StravaActivity & {
 };
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const headers = cors(request, env);
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers });
     const path = new URL(request.url).pathname;
@@ -119,6 +121,18 @@ export default {
       }
     }
 
+    // Strava's webhook: the check when the subscription is created (GET) and each event (POST), answered at once.
+    if (path === "/strava/webhook") {
+      if (request.method === "GET") return webhookChallenge(new URL(request.url), env);
+      if (request.method === "POST") {
+        const event = (await request.json().catch(() => null)) as StravaEvent | null;
+        if (event && typeof event.owner_id === "number" && typeof event.object_id === "number") {
+          ctx.waitUntil(handleEvent(env, event, (uid) => accessToken(env, uid)).then((r) => console.log(`webhook ${event.aspect_type} ${event.object_id}: ${r}`), (e) => console.log(`webhook erro: ${e}`)));
+        }
+        return new Response("ok");
+      }
+    }
+
     const caller = await firebaseCaller(request, env);
     if (!caller) return json({ error: "não autenticado" }, 401, headers);
     if (!(await invited(env, caller))) return json({ error: "acesso não liberado para esta conta" }, 403, headers);
@@ -127,16 +141,31 @@ export default {
     try {
       const pushed = await pushRoute(path, request, env, uid);
       if (pushed) return json(pushed[0], pushed[1], headers);
+      const errors = await errorsRoute(path, request, env, caller, caller.email === env.ADMIN_EMAIL && caller.verified);
+      if (errors) return json(errors[0], errors[1], headers);
+      const backup = await backupRoute(path, request, env, uid);
+      if (typeof backup === "string") return new Response(backup, { headers: { "Content-Type": "application/json", ...headers } });
+      if (backup) return json(backup[0], backup[1], headers);
       const health = await healthKeyRoute(path, request, env, uid);
       if (health) return json(health[0], health[1], headers);
 
       if (path === "/connect" && request.method === "POST") {
-        const { code } = (await request.json()) as { code?: string };
+        const { code, refreshToken } = (await request.json()) as { code?: string; refreshToken?: string };
         if (!code) return json({ error: "código ausente" }, 400, headers);
         const t = await stravaToken(env, { grant_type: "authorization_code", code });
         const athlete = { id: t.athlete?.id ?? 0, name: [t.athlete?.firstname, t.athlete?.lastname].filter(Boolean).join(" ") };
         await env.TOKENS.put(uid, JSON.stringify({ access_token: t.access_token, refresh_token: t.refresh_token, expires_at: t.expires_at, athlete }));
+        await linkAthlete(env, uid, athlete.id, typeof refreshToken === "string" ? refreshToken : null);
         return json({ connected: true, athlete }, 200, headers);
+      }
+
+      // The app sends its sign-in so the webhook can save new activities in the account while it is closed.
+      if (path === "/strava/link" && request.method === "POST") {
+        const { refreshToken } = (await request.json().catch(() => ({}))) as { refreshToken?: string };
+        const stored = await env.TOKENS.get<Stored>(uid, "json");
+        if (!stored) return json({ connected: false }, 200, headers);
+        await linkAthlete(env, uid, stored.athlete.id, typeof refreshToken === "string" && refreshToken.length < 4000 ? refreshToken : null);
+        return json({ connected: true, linked: true }, 200, headers);
       }
 
       if (path === "/status") {
@@ -153,22 +182,7 @@ export default {
         });
         if (res.status === 401) return json({ connected: false, activities: [] }, 200, headers);
         if (!res.ok) return json({ error: `strava ${res.status}` }, 502, headers);
-        const list = (await res.json()) as StravaActivity[];
-        const activities = list.map((a) => ({
-          id: a.id,
-          name: a.name,
-          sport: a.sport_type ?? a.type ?? "Workout",
-          date: a.start_date_local.slice(0, 10),
-          start: a.start_date,
-          distanceM: Math.round(a.distance ?? 0),
-          movingS: a.moving_time ?? 0,
-          cadence: a.average_cadence ?? null,
-          elevationM: Math.round(a.total_elevation_gain ?? 0),
-          avgHr: a.average_heartrate ? Math.round(a.average_heartrate) : null,
-          maxHr: a.max_heartrate ? Math.round(a.max_heartrate) : null,
-          // Summaries often lack calories; for power-based activities kJ ≈ kcal burned.
-          kcal: a.calories ? Math.round(a.calories) : a.kilojoules ? Math.round(a.kilojoules) : null,
-        }));
+        const activities = ((await res.json()) as StravaApiActivity[]).map(toAppActivity);
         return json({ connected: true, activities }, 200, headers);
       }
 
@@ -233,6 +247,7 @@ export default {
             body: `access_token=${encodeURIComponent(stored.access_token)}`,
           }).catch(() => undefined);
           await env.TOKENS.delete(uid);
+          await unlinkAthlete(env, uid, stored.athlete.id);
         }
         return json({ connected: false }, 200, headers);
       }
@@ -245,5 +260,8 @@ export default {
 
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
     ctx.waitUntil(runDaily(env));
+    ctx.waitUntil(runSmart(env).catch((e) => console.log(`smart: ${e}`)));
+    ctx.waitUntil(runBackups(env).catch((e) => console.log(`backup: ${e}`)));
+    ctx.waitUntil(ensureWebhook(env).catch((e) => console.log(`webhook strava: ${e}`)));
   },
 };

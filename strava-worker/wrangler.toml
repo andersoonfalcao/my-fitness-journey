@@ -8,6 +8,8 @@ FIREBASE_PROJECT_ID = "apptreino-f3677"
 ADMIN_EMAIL = "andersoonfalcao@gmail.com"
 # Public web key of the Firebase app (same as src/lib/firebase.ts); used to renew the user's own token for the reminder.
 FIREBASE_API_KEY = "AIzaSyD944jrfTQDIGiAH6uskT3o8rJgpxYbGsA"
+# Public address of this Worker: Strava sends new activities to WORKER_URL/strava/webhook.
+WORKER_URL = "https://forma-strava.newave.workers.dev"
 ALLOWED_ORIGINS = "https://apptreino.web.app,http://localhost:5191,http://localhost:5190"
 # Public VAPID key (same as src/lib/push.ts). The private one is the VAPID_PRIVATE_JWK secret.
 VAPID_PUBLIC_KEY = "BFcNxeLIMg6YibiqivRXJvPW9-OvgT4bdvQ7KKWNBmTr0hDchfSL-yt0XdmTHWW8BEU8LP1XImNLiQ762verpro"

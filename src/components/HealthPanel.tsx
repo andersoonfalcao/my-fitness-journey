@@ -59,7 +59,7 @@ export function HealthPanel() {
             </span>
           </div>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Sono, passos, energia ativa, batimento em repouso e VO2 máx da sua Mi Band, pelo app Saúde. Um atalho do iPhone envia os dados ao forma.
+            Sono, passos, energia ativa, batimento em repouso, HRV e VO2 máx da sua Mi Band, pelo app Saúde. Um atalho do iPhone envia os dados ao forma.
           </p>
           {last > 0 && <p className="mt-1 text-xs font-semibold">Último envio: {new Date(last).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>}
         </div>
@@ -88,6 +88,8 @@ export function HealthPanel() {
           className="w-28 rounded-xl border border-input bg-card px-3 py-2 text-center tabular-nums" />
       </label>
 
+      <AutoSend last={last} />
+
       <details className="rounded-2xl bg-muted/60 px-4 py-3 text-sm">
         <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Como montar o atalho</summary>
         <p className="mt-2 text-xs text-muted-foreground">No app Atalhos, cada “Obter Detalhes” e cada “Encontrar Amostras” vira uma variável com o nome indicado (toque no resultado → Renomear). Os nomes em azul no corpo JSON precisam ser escritos exatamente assim.</p>
@@ -97,10 +99,11 @@ export function HealthPanel() {
           <li><b>Energia e distância.</b> Repita o passo 2 para <b>Energia Ativa</b> (<i>energiaValor</i>, <i>energiaInicio</i>, <i>energiaFim</i>, <i>energiaFonte</i>) e para <b>Distância de Caminhada + Corrida</b> (<i>distValor</i>, <i>distInicio</i>, <i>distFim</i>, <i>distFonte</i>).</li>
           <li><b>Batimentos.</b> <b>Encontrar Amostras de Saúde</b>: <b>Frequência Cardíaca</b>, filtro <b>Data de Início está no último 1 dia</b>, sem limite → <i>batimentos</i>.</li>
           <li><b>Sono.</b> <b>Encontrar Amostras de Saúde</b>: <b>Análise do Sono</b>, filtro <b>Data de Fim está no último 1 dia</b> (é a Data de <b>Fim</b>: o sono começa ontem à noite), sem limite, sem agrupar. Depois, cinco vezes <b>Obter Detalhes de Amostras de Saúde</b> sobre <b>esse mesmo resultado</b>: <b>Valor</b> → <i>sonoTipo</i>, <b>Data de Início</b> → <i>sonoInicio</i>, <b>Data de Fim</b> → <i>sonoFim</i>, <b>Fonte</b> → <i>sonoFonte</i>, <b>Duração</b> → <i>sonoDuracao</i> (o Mi Fitness grava as fases sem horário; o tempo vem da duração). Conta a noite que terminou entre 12h de ontem e 12h de hoje, só as fases de sono (Dormindo, Essencial, Profundo, REM); se mais de um app gravou a noite, vale o Mi Fitness.</li>
+          <li><b>HRV.</b> <b>Encontrar Amostras de Saúde</b>: <b>Variabilidade da Frequência Cardíaca</b>, filtro <b>Data de Início está no último 1 dia</b>, sem limite. Depois, duas vezes <b>Obter Detalhes de Amostras de Saúde</b>: <b>Valor</b> → <i>hrvValor</i>, <b>Data de Início</b> → <i>hrvInicio</i>. Vale a média da noite (18h de ontem às 12h de hoje) e entra na prontidão da tela Hoje.</li>
           <li><b>VO2 máx.</b> <b>Encontrar Amostras de Saúde</b>: <b>Preparo Cardiovascular</b>, ordenar por <b>Data de Início</b>, <b>mais recente primeiro</b>, limite <b>1</b> → <i>vo2</i>.</li>
           <li><b>Envio.</b> <b>Obter Conteúdo do URL</b> com o <b>Endereço</b> acima, Método <b>POST</b>, Cabeçalho <b>Authorization</b> = o <b>Valor do cabeçalho</b> copiado acima, colado inteiro (já começa com <b>Bearer</b>; cada chave nova invalida a anterior). Corpo da requisição <b>JSON</b>, todos os campos do tipo <b>Texto</b>:
             <ul className="mt-1.5 grid gap-x-3 gap-y-0.5 font-mono text-xs sm:grid-cols-2">
-              {([["stepValues", "passosValor"], ["stepStarts", "passosInicio"], ["stepEnds", "passosFim"], ["stepSources", "passosFonte"], ["kcalValues", "energiaValor"], ["kcalStarts", "energiaInicio"], ["kcalEnds", "energiaFim"], ["kcalSources", "energiaFonte"], ["distValues", "distValor"], ["distStarts", "distInicio"], ["distEnds", "distFim"], ["distSources", "distFonte"], ["heartRates", "batimentos"], ["sleepValues", "sonoTipo"], ["sleepStarts", "sonoInicio"], ["sleepEnds", "sonoFim"], ["sleepSources", "sonoFonte"], ["sleepDurations", "sonoDuracao"], ["vo2max", "vo2"]] as const).map(([field, variable]) => (
+              {([["stepValues", "passosValor"], ["stepStarts", "passosInicio"], ["stepEnds", "passosFim"], ["stepSources", "passosFonte"], ["kcalValues", "energiaValor"], ["kcalStarts", "energiaInicio"], ["kcalEnds", "energiaFim"], ["kcalSources", "energiaFonte"], ["distValues", "distValor"], ["distStarts", "distInicio"], ["distEnds", "distFim"], ["distSources", "distFonte"], ["heartRates", "batimentos"], ["sleepValues", "sonoTipo"], ["sleepStarts", "sonoInicio"], ["sleepEnds", "sonoFim"], ["sleepSources", "sonoFonte"], ["sleepDurations", "sonoDuracao"], ["hrvValues", "hrvValor"], ["hrvStarts", "hrvInicio"], ["vo2max", "vo2"]] as const).map(([field, variable]) => (
                 <li key={field}><span className="text-info-text">{field}</span> = {variable}</li>
               ))}
             </ul>
@@ -152,6 +155,41 @@ function CopyField({ label, value }: { label: string; value: string }) {
       <Button type="button" variant="secondary" size="sm" onClick={() => void copy()} className="min-h-11 shrink-0 rounded-full" aria-label={`Copiar ${label.toLowerCase()}`}>
         {copied ? <Check /> : <Copy />}{copied ? "Copiado" : "Copiar"}
       </Button>
+    </div>
+  );
+}
+
+/**
+ * Envio automático: two personal automations of the iPhone (time of day) run the Shortcut at 07:00 and 22:00 with
+ * the app closed, so the morning brings the night's sleep and the evening the day's steps. Shows the last send so
+ * the person can tell it is running.
+ */
+function AutoSend({ last }: { last: number }) {
+  const hours = last ? (Date.now() - last) / 3_600_000 : null;
+  const ok = hours !== null && hours < 16;
+  return (
+    <div className={`space-y-3 rounded-2xl px-4 py-3 text-sm ${ok ? "border border-brand-line bg-brand-soft" : "bg-muted/60"}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-semibold">Envio automático</p>
+          <p className="text-xs text-muted-foreground">O iPhone roda o atalho forma Saúde sozinho, sem abrir o app.</p>
+        </div>
+        <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${ok ? "bg-reward text-on-reward" : "bg-surface-3"}`}>{ok ? "Em dia" : hours === null ? "Nunca enviou" : "Atrasado"}</span>
+      </div>
+      <dl className="grid grid-cols-2 gap-2">
+        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">07:00</dt><dd className="font-semibold">sono da noite</dd></div>
+        <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">22:00</dt><dd className="font-semibold">passos do dia</dd></div>
+      </dl>
+      <details>
+        <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Como ligar no iPhone (1 minuto)</summary>
+        <ol className="mt-2 list-decimal space-y-2 pl-5 leading-snug">
+          <li>No app <b>Atalhos</b>, abra a aba <b>Automação</b> e toque em <b>+</b>.</li>
+          <li>Escolha <b>Horário do Dia</b>, marque <b>07:00</b> e <b>Diariamente</b>.</li>
+          <li>Marque <b>Executar Imediatamente</b> (sem perguntar) e desligue <b>Notificar ao Executar</b>, se quiser.</li>
+          <li>Toque em <b>Avançar</b>, escolha o atalho <b>forma Saúde</b> e salve.</li>
+          <li>Repita para as <b>22:00</b>. O iPhone precisa estar desbloqueado pelo menos uma vez desde que ligou: com ele bloqueado o Saúde não entrega os dados, e o atalho tenta de novo no próximo horário.</li>
+        </ol>
+      </details>
     </div>
   );
 }

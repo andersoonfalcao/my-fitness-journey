@@ -1,5 +1,6 @@
 import { getAI, getGenerativeModel, GoogleAIBackend, ThinkingLevel, type ObjectSchema, type Part } from "firebase/ai";
 import { firebaseApp, startAppCheck } from "./firebase";
+import { reportError } from "./error-report";
 
 export { Schema } from "firebase/ai";
 
@@ -76,11 +77,13 @@ export async function generateJson(
       }
       // Busy, missing, too slow or a setting this model rejects: the next model gets a try.
       if (/\b(500|503|404|400)\b|high demand|overloaded|unavailable|not found|invalid argument|timeout|abort/i.test(lastError)) continue;
+      reportError(error, "ia");
       throw new Error("Não foi possível falar com a IA. Verifique a internet e tente de novo.");
     }
   }
   if (shortestWait < 120) throw new Error(`Limite gratuito por minuto atingido. Tente de novo em ${Math.ceil(shortestWait)} segundos.`);
   if (shortestWait < Infinity) throw new Error("A cota gratuita de IA de hoje acabou. Ela volta amanhã; enquanto isso, use a busca de alimentos.");
+  reportError(new Error(lastError || "nenhum modelo respondeu"), "ia");
   if (/high demand|500|503|timeout|abort/i.test(lastError)) throw new Error("A IA gratuita está ocupada agora. Tente de novo em alguns instantes.");
   throw new Error("A IA respondeu num formato inesperado. Tente de novo.");
 }
