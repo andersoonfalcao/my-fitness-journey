@@ -6,12 +6,12 @@ import { addDays } from "./insights";
  * nothing is stored but the food XP of past months (the food log is read two months at a time).
  *
  * XP: each gym workout 50 · each day with cardio only 30 · each weigh-in 10 · each day with food logged 10 (+10 with
- * three meals or more) · each achievement won 100. Every 1,000 XP is a level.
+ * three meals or more) · each achievement won 100 · each mobility/stretching routine done 15. Every 1,000 XP is a level.
  */
 export const JOURNEY_KEY = "forma.journey";
 export type JourneyStore = { food: Record<string, number> };
 
-export const XP = { workout: 50, cardio: 30, weighIn: 10, foodDay: 10, fullDay: 10, achievement: 100 } as const;
+export const XP = { workout: 50, cardio: 30, weighIn: 10, foodDay: 10, fullDay: 10, achievement: 100, mobility: 15 } as const;
 export const LEVEL_XP = 1000;
 
 /** Name of each stage of the journey, by level. */
@@ -45,13 +45,15 @@ export type JourneyInput = {
   /** Food XP per month ("YYYY-MM"). */
   food: Record<string, number>;
   achievementsWon: number;
+  /** Mobility and stretching routines done. */
+  mobility?: number;
 };
 
 export function journey(x: JourneyInput) {
   const gym = new Set(x.workoutDates);
   const cardioOnly = new Set(x.trainedDates.filter((d) => !gym.has(d))).size;
   const xp = x.workoutDates.length * XP.workout + cardioOnly * XP.cardio + x.weighIns * XP.weighIn
-    + Object.values(x.food).reduce((a, b) => a + b, 0) + x.achievementsWon * XP.achievement;
+    + Object.values(x.food).reduce((a, b) => a + b, 0) + x.achievementsWon * XP.achievement + (x.mobility ?? 0) * XP.mobility;
   const level = Math.floor(xp / LEVEL_XP) + 1;
   return { xp, level, name: levelName(level), inLevel: xp % LEVEL_XP, toNext: LEVEL_XP - (xp % LEVEL_XP) };
 }

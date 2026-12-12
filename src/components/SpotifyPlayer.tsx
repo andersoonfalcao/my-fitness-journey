@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ExternalLink, ListMusic, Loader2, Music, Pause, Play, Search, SkipBack, SkipForward, Smartphone, Speaker } from "lucide-react";
+import { Check, ExternalLink, ListMusic, Loader2, Music, Pause, Play, Search, SkipBack, SkipForward, Smartphone, Speaker } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
 import { useLocal } from "@/lib/store";
 import {
-  control, devices, myPlaylists, nowPlaying, playContext, searchSpotify, SPOTIFY_KEY, SpotifyError, spotifyMessage, transfer,
-  type Collection, type Device, type NowPlaying, type SpotifyAuth,
+  autoPlay, control, devices, myPlaylists, nowPlaying, playContext, searchSpotify, SPOTIFY_AUTO_KEY, SPOTIFY_KEY, SpotifyError, spotifyMessage, transfer,
+  type AutoKind, type AutoPlaylists, type Collection, type Device, type NowPlaying, type SpotifyAuth,
 } from "@/lib/spotify";
 
 const POLL_MS = 5000;
@@ -118,7 +118,7 @@ export function SpotifyBar({ className = "" }: { className?: string }) {
 }
 
 /** Bottom sheet: the person's playlists, a search (playlists and albums) and, when nothing is playing, the devices. */
-function SpotifyPicker({ open, onClose, uid, playingUri, onPlayed }: { open: boolean; onClose: () => void; uid: string; playingUri: string | null; onPlayed: () => void }) {
+function SpotifyPicker({ open, onClose, uid, playingUri, onPlayed, onPick, title = "Música do treino" }: { open: boolean; onClose: () => void; uid: string; playingUri: string | null; onPlayed: () => void; onPick?: (c: Collection) => void; title?: string }) {
   const [tab, setTab] = useState<"minhas" | "buscar">("minhas");
   const [mine, setMine] = useState<Collection[] | null>(null);
   const [query, setQuery] = useState("");
@@ -151,6 +151,7 @@ function SpotifyPicker({ open, onClose, uid, playingUri, onPlayed }: { open: boo
   }, [query, uid]);
 
   const play = async (c: Collection) => {
+    if (onPick) { onPick(c); onClose(); return; }
     setStarting(c.uri);
     setError(null);
     try {
@@ -186,7 +187,7 @@ function SpotifyPicker({ open, onClose, uid, playingUri, onPlayed }: { open: boo
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="top-auto bottom-0 left-0 flex max-h-[85dvh] w-full max-w-none translate-x-0 translate-y-0 flex-col gap-0 rounded-b-none rounded-t-3xl p-0 pb-[env(safe-area-inset-bottom)] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:bottom-auto sm:top-[50%] sm:left-[50%] sm:max-w-lg sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-2xl sm:pb-0">
         <div className="shrink-0 px-5 pb-3 pt-5">
-          <DialogTitle className="flex items-center gap-2 pr-10 text-xl"><ListMusic className="h-5 w-5 text-accent" aria-hidden />Música do treino</DialogTitle>
+          <DialogTitle className="flex items-center gap-2 pr-10 text-xl"><ListMusic className="h-5 w-5 text-accent" aria-hidden />{title}</DialogTitle>
           <div role="tablist" className="mt-4 grid grid-cols-2 gap-1 rounded-full bg-muted p-1">
             {([["minhas", "Suas playlists"], ["buscar", "Buscar"]] as const).map(([id, label]) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
@@ -245,9 +246,9 @@ function SpotifyPicker({ open, onClose, uid, playingUri, onPlayed }: { open: boo
                       : <span className="grid h-12 w-12 shrink-0 place-items-center rounded-lg bg-surface-3 text-muted-foreground"><Music className="h-5 w-5" aria-hidden /></span>}
                     <span className="min-w-0 flex-1">
                       <span className={`block truncate font-semibold ${c.uri === playingUri ? "text-accent" : ""}`}>{c.name}</span>
-                      <span className="block truncate text-xs text-muted-foreground">{c.uri === playingUri ? "Tocando agora" : c.subtitle}</span>
+                      <span className="block truncate text-xs text-muted-foreground">{c.uri === playingUri ? (onPick ? "Escolhida" : "Tocando agora") : c.subtitle}</span>
                     </span>
-                    {starting === c.uri ? <Loader2 className="h-5 w-5 shrink-0 animate-spin text-muted-foreground" /> : <Play className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />}
+                    {starting === c.uri ? <Loader2 className="h-5 w-5 shrink-0 animate-spin text-muted-foreground" /> : onPick ? <Check className={`h-5 w-5 shrink-0 ${c.uri === playingUri ? "text-accent" : "text-transparent"}`} aria-hidden /> : <Play className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />}
                   </button>
                 </li>
               ))}
@@ -256,5 +257,59 @@ function SpotifyPicker({ open, onClose, uid, playingUri, onPlayed }: { open: boo
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const AUTO_LABEL: Record<AutoKind, string> = { strength: "Musculação", run: "Corrida" };
+
+/** Starts the chosen playlist when a workout begins; a failure only shows a notice, the workout goes on. */
+export function startWorkoutMusic(uid: string | undefined, kind: AutoKind) {
+  if (!uid) return;
+  autoPlay(uid, kind).then(
+    (name) => { if (name) toast.success(`Tocando ${name}`); },
+    (e: unknown) => toast.error(spotifyMessage(e)),
+  );
+}
+
+/**
+ * "Tocar ao começar": the playlist that starts with this kind of workout, with Trocar / Não tocar.
+ * `compact` is the one-line version above the start button; hidden until Spotify is connected.
+ */
+export function AutoPlaylistRow({ kind, compact = false, className = "" }: { kind: AutoKind; compact?: boolean; className?: string }) {
+  const uid = useAuth().user?.uid;
+  const [auth] = useLocal<SpotifyAuth | null>(SPOTIFY_KEY, null);
+  const [auto, setAuto] = useLocal<AutoPlaylists | null>(SPOTIFY_AUTO_KEY, null);
+  const [picker, setPicker] = useState(false);
+  if (!auth?.refresh || !uid) return null;
+  const chosen = auto?.[kind] ?? null;
+  const pick = (c: Collection | null) => {
+    setAuto({ ...auto, [kind]: c });
+    toast.success(c ? `${c.name} vai tocar ao começar` : "Nada toca sozinho ao começar");
+  };
+
+  const cover = chosen?.image
+    ? <img src={chosen.image} alt="" className={`${compact ? "h-9 w-9" : "h-12 w-12"} shrink-0 rounded-lg object-cover`} />
+    : <span className={`grid ${compact ? "h-9 w-9" : "h-12 w-12"} shrink-0 place-items-center rounded-lg bg-surface-3 text-muted-foreground`}><Music className="h-5 w-5" aria-hidden /></span>;
+  const change = <button type="button" onClick={() => setPicker(true)} className="min-h-11 shrink-0 rounded-full px-3 text-sm font-bold text-accent">{chosen ? "Trocar" : "Escolher"}</button>;
+
+  return (
+    <div className={`rounded-2xl ${compact ? "bg-muted px-3 py-2" : "bg-surface-2 p-3"} ${className}`}>
+      <div className="flex items-center gap-3">
+        {cover}
+        <div className="min-w-0 flex-1">
+          <p className="type-caption">{compact ? "Toca ao começar" : `${AUTO_LABEL[kind]} · toca ao começar`}</p>
+          <p className="truncate text-sm font-semibold">{chosen ? chosen.name : "Nenhuma playlist"}</p>
+        </div>
+        {compact && change}
+      </div>
+      {!compact && (
+        <div className="mt-1 flex justify-end gap-1">
+          {chosen && <button type="button" onClick={() => pick(null)} className="min-h-11 shrink-0 rounded-full px-3 text-sm font-semibold text-muted-foreground">Não tocar</button>}
+          {change}
+        </div>
+      )}
+      <SpotifyPicker open={picker} onClose={() => setPicker(false)} uid={uid} playingUri={chosen?.uri ?? null} onPlayed={() => {}}
+        onPick={pick} title={`Playlist da ${AUTO_LABEL[kind].toLowerCase()}`} />
+    </div>
   );
 }
