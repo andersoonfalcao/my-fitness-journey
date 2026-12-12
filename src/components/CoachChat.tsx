@@ -4,7 +4,9 @@ import { ArrowUp, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { KEYS, today, useHistory, useLocal, type Profile, type WeightEntry } from "@/lib/store";
 import type { Plan } from "@/lib/plan";
-import { askCoach, COACH_STORAGE_KEY, type CoachMessage } from "@/lib/coach";
+import { askCoach, COACH_KEEP, COACH_STORAGE_KEY, type ActionState, type CoachAction, type CoachMessage } from "@/lib/coach";
+import { estimateFood } from "@/lib/ai-food";
+import { ActionCard, useCoachActions } from "@/components/CoachActions";
 
 const SUGGESTIONS = [
   "Minhas cargas estão evoluindo?",
@@ -12,9 +14,11 @@ const SUGGESTIONS = [
   "Como foi minha semana?",
   "Meu sono está atrapalhando o treino?",
   "O que devo melhorar agora?",
+  "Registra 2 ovos mexidos e 1 pão no café",
 ];
 
-function loadConversation(): CoachMessage[] {
+/** The conversation that used to live only on this device, if any (moved to the account once). */
+function deviceConversation(): CoachMessage[] {
   try {
     const saved = JSON.parse(localStorage.getItem(COACH_STORAGE_KEY) ?? "[]") as unknown;
     return Array.isArray(saved) ? (saved as CoachMessage[]).filter((m) => (m.role === "user" || m.role === "coach") && typeof m.text === "string") : [];
@@ -24,8 +28,10 @@ function loadConversation(): CoachMessage[] {
 }
 
 /**
- * "Pergunte ao forma": a chat opened from the header, answering about the person's own workouts, weight and food
- * with their real numbers (src/lib/coach.ts).
+ * The coach chat (the mic button in the tab bar): answers about the person's own workouts, weight and food with
+ * their real numbers (src/lib/coach.ts), and can do a few things in the app — log food, water or weight, skip the
+ * next workout, start a light week — always shown on a card first and done only on Confirmar, with Desfazer after.
+ * The conversation is saved in the account (`forma.coach`), so it follows the person across devices.
  */
 export function CoachChat({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   const uid = useAuth().user?.uid;
@@ -33,36 +39,50 @@ export function CoachChat({ open, onOpenChange }: { open: boolean; onOpenChange:
   const [weights] = useLocal<WeightEntry[]>(KEYS.weights, []);
   const [plan] = useLocal<Plan | null>(KEYS.plan, null);
   const [history] = useHistory();
-  const [messages, setMessages] = useState<CoachMessage[]>([]);
+  const [messages, setMessages, ready] = useLocal<CoachMessage[]>(COACH_STORAGE_KEY, []);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
+  const doer = useCoachActions();
+
+  // Once: a conversation kept on this device before goes to the account.
+  useEffect(() => {
+    if (!ready || messages.length) return;
+    const old = deviceConversation();
+    if (old.length) setMessages(old.slice(-COACH_KEEP));
+    try { localStorage.removeItem(COACH_STORAGE_KEY); } catch { /* blocked storage */ }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
 
   useEffect(() => {
-    if (open) setMessages(loadConversation());
-  }, [open]);
+    if (open) setTimeout(() => end.current?.scrollIntoView({ block: "end" }), 50);
+  }, [messages.length, busy, open]);
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(COACH_STORAGE_KEY, JSON.stringify(messages.slice(-40)));
-    } catch {
-      // Private mode or blocked storage: the conversation lasts while the chat is open.
-    }
-    end.current?.scrollIntoView({ block: "end" });
-  }, [messages, busy]);
+  const keep = (list: CoachMessage[]) => list.slice(-COACH_KEEP);
+  const updateAction = (index: number, patch: Partial<ActionState>) =>
+    setMessages((all) => all.map((m, i) => (i === index && m.action ? { ...m, action: { ...m.action, ...patch } } : m)));
 
   const send = async (question: string) => {
     const q = question.trim();
     if (!q || busy || !uid || !profile) return;
     const past = messages;
-    setMessages([...past, { role: "user", text: q }]);
+    setMessages(keep([...past, { role: "user", text: q }]));
     setText("");
     setError(null);
     setBusy(true);
     try {
       const answer = await askCoach(q, past, { uid, date: today(), profile, weights, history, plan });
-      setMessages((all) => [...all, { role: "coach", text: answer }]);
+      let action: (CoachAction & ActionState) | undefined;
+      if (answer.action) {
+        action = { ...answer.action, status: "pendente" };
+        // Food is estimated now, so the card shows what will be logged before the tap.
+        if (answer.action.type === "comida") {
+          const foods = await estimateFood(answer.action.text).catch(() => []);
+          action = foods.length ? { ...action, foods } : undefined;
+        }
+      }
+      setMessages((all) => keep([...all, { role: "coach", text: answer.text, ...(action ? { action } : {}) }]));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Não foi possível falar com a IA. Tente de novo.");
     } finally {
@@ -94,7 +114,7 @@ export function CoachChat({ open, onOpenChange }: { open: boolean; onOpenChange:
             {messages.length === 0 ? (
               <div className="flex flex-col gap-3">
                 <p className="text-sm text-muted-foreground">
-                  Pergunte sobre qualquer coisa que o app registra (treino, cargas, cardio, alimentação, água, peso, medidas, sono) ou peça uma orientação, como o que comer ou como ajustar o treino. As respostas usam os seus números.
+                  Pergunte sobre qualquer coisa que o app registra (treino, cargas, cardio, alimentação, água, peso, medidas, sono) ou peça uma orientação, como o que comer ou como ajustar o treino. Também dá para pedir que ele registre comida, água ou peso, pule o próximo treino ou aplique uma semana leve: ele mostra o que vai mudar e só faz quando você confirma.
                 </p>
                 <div className="flex flex-col gap-2">
                   {SUGGESTIONS.map((s) => (
@@ -106,11 +126,13 @@ export function CoachChat({ open, onOpenChange }: { open: boolean; onOpenChange:
             ) : (
               <ol className="flex flex-col gap-3">
                 {messages.map((m, i) => (
-                  <li key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
+                  <li key={i} className={m.role === "user" ? "flex justify-end" : "flex flex-col items-start gap-2"}>
                     <span className={`max-w-[85%] whitespace-pre-line rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                       m.role === "user" ? "rounded-br-lg bg-primary text-primary-foreground" : "rounded-bl-lg bg-muted"}`}>
                       {m.role === "coach" && <span className="sr-only">forma: </span>}{m.text}
                     </span>
+                    {m.action && <ActionCard action={m.action} doer={doer}
+                      onChange={(patch) => updateAction(i, patch)} />}
                   </li>
                 ))}
               </ol>
