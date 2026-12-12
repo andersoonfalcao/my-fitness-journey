@@ -11,8 +11,10 @@ import { Button } from "@/components/ui/button";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { useAuth } from "@/lib/auth";
+import { activeDeload, deloadDay, DELOAD_KEY, type Deload } from "@/lib/deload";
 import { FEEL_LABEL, KEYS, today, uid, useHistory, useLocal, type DropSet, type LoadEntry, type Profile, type SidesKg, type WorkoutFeel, type WorkoutRecord, type WorkoutSession } from "@/lib/store";
-import { generatePlan, holdSeconds, nextWorkoutIndex, normalizePlan, prescribeFor, repsCount, repsFor, withSmallMuscles, comboName, comboOf, tidyCombos, type Plan, type PlanItem } from "@/lib/plan";
+import { generatePlan, holdSeconds, nextWorkoutIndex, normalizePlan, prescribeFor, repsCount, repsFor, withSmallMuscles, comboName, comboOf, tidyCombos, type Plan, type PlanDay, type PlanItem } from "@/lib/plan";
 import { alternatives, byId, EXERCISES, GROUP_LABEL, PPL_SECTIONS, youtubeSearchUrl, type Exercise, type Group } from "@/lib/exercises";
 import { NeedProfile } from "@/components/AppShell";
 import { defaultTrainingDays, musclesOf, WeekPlan } from "@/components/WeekPlan";
@@ -26,7 +28,9 @@ import { CARDIO_SESSION_KEY, cardioByDate, cardioKey, cardioLabel, type CardioRe
 import { stravaKey, type StravaActivity } from "@/lib/strava";
 import { ShareDialog, type ShareRequest } from "@/components/ShareDialog";
 import { formatDuration, WorkoutClock } from "@/components/WorkoutClock";
-import { SpotifyBar } from "@/components/SpotifyPlayer";
+import { DeloadCard } from "@/components/DeloadCard";
+import { MobilityButton } from "@/components/MobilityPlayer";
+import { AutoPlaylistRow, SpotifyBar, startWorkoutMusic } from "@/components/SpotifyPlayer";
 import { SPOTIFY_KEY, type SpotifyAuth } from "@/lib/spotify";
 import { CYCLE_WEEKS, PROGRAM_WEEKS, programAt, referenceMax, rirText, weekLoad, type MaxTest } from "@/lib/program";
 import { workoutCard } from "@/lib/share-card";
@@ -55,9 +59,14 @@ export const Route = createFileRoute("/treinos")({
 });
 
 function TreinosPage() {
+  const authUid = useAuth().user?.uid;
   const tab = Route.useSearch().aba ?? "treino";
   const [profile, , ready] = useLocal<Profile | null>(KEYS.profile, null);
   const [plan, setPlan, planReady] = useLocal<Plan | null>(KEYS.plan, null);
+  // Semana leve: the days are shown and done with fewer sets; the stored plan keeps its own.
+  const [deload] = useLocal<Deload | null>(DELOAD_KEY, null);
+  const light = activeDeload(deload, today());
+  const shown = (d: PlanDay): PlanDay => (light ? deloadDay(d) : d);
   const [doneLog, setDone] = useLocal<string[]>(KEYS.done, []);
   const [cycleStart, setCycleStart] = useLocal<number>(KEYS.cycle, 0);
   const [loads, setLoads] = useLocal<LoadEntry[]>(KEYS.loads, []);
@@ -145,7 +154,7 @@ function TreinosPage() {
     void navigate({ to: "/treinos", search: {}, hash: "", replace: true });
     const d = session && plan ? plan.days.findIndex((x) => x.name === session.dayName) : -1;
     if (!session || !plan || d < 0) return;
-    const dayItems = plan.days[d]!.items;
+    const dayItems = shown(plan.days[d]!).items;
     const pending = dayItems.map((_, j) => j).filter((j) => (session.sets?.[j] ?? 0) < dayItems[j]!.sets);
     const current = session.rest?.item ?? (openItem !== null && pending.includes(openItem) ? openItem : nextInLine(pending, session.later, -1));
     if (current === undefined) return;
@@ -159,7 +168,7 @@ function TreinosPage() {
     if (!focusPref || !session || !plan || openItem !== null) return;
     const d = plan.days.findIndex((x) => x.name === session.dayName);
     if (d < 0 || (dayIdx !== null && dayIdx !== d)) return;
-    const dayItems = plan.days[d]!.items;
+    const dayItems = shown(plan.days[d]!).items;
     const pending = dayItems.map((_, j) => j).filter((j) => (session.sets?.[j] ?? 0) < dayItems[j]!.sets);
     const current = session.rest?.item ?? nextInLine(pending, session.later, -1);
     if (current !== undefined) setOpenItem(current);
@@ -197,8 +206,10 @@ function TreinosPage() {
   const lockedToday = doneTodayName !== undefined;
   const doneTodayIdx = lockedToday ? plan.days.findIndex((d) => d.name === doneTodayName) : -1;
   const active = dayIdx ?? (sessionIdx >= 0 ? sessionIdx : doneTodayIdx >= 0 ? doneTodayIdx : nextIdx);
-  const day = plan.days[active] ?? plan.days[0]!;
-  const finishDay = plan.days[sessionIdx] ?? day;
+  const day = shown(plan.days[active] ?? plan.days[0]!);
+  const finishDay = plan.days[sessionIdx] ? shown(plan.days[sessionIdx]!) : day;
+  const groupsOf = (d: PlanDay | undefined) => [...new Set((d?.items ?? []).map((it) => byId(it.exId)?.group).filter((g): g is Group => !!g))];
+  const dayGroups = groupsOf(day);
   const viewingDone = lockedToday && active === doneTodayIdx;
   // What was done today in the workout on screen, and the time before it (the comparison baseline).
   const doneRecord = viewingDone ? [...history].reverse().find((r) => r.date === today() && r.dayName === day.name) : undefined;
@@ -459,7 +470,7 @@ function TreinosPage() {
   const resumeWorkout = (record: WorkoutRecord) => {
     const d = plan.days.findIndex((x) => x.name === record.dayName);
     if (d < 0 || session) return;
-    const items = plan.days[d]!.items;
+    const items = shown(plan.days[d]!).items;
     const sets: Record<number, number> = {}, kgs: Record<number, (number | null)[]> = {}, repsDone: Record<number, (number | null)[]> = {};
     const rir: Record<number, (number | null)[]> = {}, sides: Record<number, (SidesKg | null)[]> = {}, drops: Record<number, Record<number, DropSet[]>> = {};
     const later: number[] = [];
@@ -700,6 +711,7 @@ function TreinosPage() {
       </>)}
 
       {tab === "treino" && (<>
+      <DeloadCard />
       <WeekPlan
         cardio={cardioDays}
         plan={plan}
@@ -827,10 +839,14 @@ function TreinosPage() {
           </div>
         </div>
       ) : active === nextIdx ? (
-        <button onClick={() => { askRestNotifications(); setSession({ dayName: day.name, startedAt: Date.now() }); }}
-          className="pressable inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-4 font-display text-lg font-bold text-primary-foreground shadow-[0_4px_0_var(--accent-step)]">
-          <Play className="h-5 w-5 fill-current" />Iniciar {day.name}
-        </button>
+        <div className="space-y-2">
+          <MobilityButton phase="antes" groups={dayGroups} />
+          <AutoPlaylistRow kind="strength" compact />
+          <button onClick={() => { askRestNotifications(); setSession({ dayName: day.name, startedAt: Date.now() }); startWorkoutMusic(authUid, "strength"); }}
+            className="pressable inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-4 font-display text-lg font-bold text-primary-foreground shadow-[0_4px_0_var(--accent-step)]">
+            <Play className="h-5 w-5 fill-current" />Iniciar {day.name}
+          </button>
+        </div>
       ) : (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-muted/60 px-5 py-4">
           <p className="text-sm">
@@ -1375,7 +1391,7 @@ function TreinosPage() {
           </div>
         </nav>
       )}
-      <WorkoutComplete ask={feelAsk}
+      <WorkoutComplete ask={feelAsk} groups={groupsOf(plan.days.find((d) => d.name === feelAsk?.dayName))}
         onResume={() => { const r = feelAsk && history.find((x) => x.id === feelAsk.id); if (r) resumeWorkout(r); }}
         onClose={(feel, share) => {
           if (!feelAsk) return;
@@ -1958,8 +1974,10 @@ type FinishSummary = { durationMs: number | null; setsDone: number; setsPlanned:
  * Full screen right after a workout is saved: time, sets, volume, the records of the day and the comparison with
  * last time; then "how did it feel?" (goes into the record and feeds the day and week reviews) and sharing.
  */
-function WorkoutComplete({ ask, onClose, onResume }: {
+function WorkoutComplete({ ask, groups, onClose, onResume }: {
   ask: { dayName: string; summary: FinishSummary } | null;
+  /** Muscle groups of the workout, for the stretching routine. */
+  groups: Group[];
   onClose: (feel: WorkoutFeel | null, share: boolean) => void;
   /** Concluded by mistake: back to the workout in progress, with its sets and its clock. */
   onResume: () => void;
@@ -2003,6 +2021,7 @@ function WorkoutComplete({ ask, onClose, onResume }: {
                 <ProgressBar className="mt-2" value={s.total} max={Math.max(s.total, s.lastTotal)} color={diff >= 0 ? "var(--success)" : "var(--data-5)"} label="Volume comparado com a última vez" />
               </section>
             )}
+            <MobilityButton phase="depois" groups={groups} className="mt-3" />
             <section className="mt-6">
               <p className="text-sm font-semibold">Como foi?</p>
               <div role="radiogroup" aria-label="Como foi o treino" className="mt-2 grid grid-cols-5 gap-1.5">

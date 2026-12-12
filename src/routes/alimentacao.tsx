@@ -1,3 +1,4 @@
+import { ShoppingList } from "@/components/ShoppingList";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { ProgressBar } from "@/components/ui/meter";
@@ -341,6 +342,8 @@ function FoodPage() {
         <CloseGapCard left={{ protein: t.protein - sum.p - plannedProtein, kcal: t.kcal - sum.kcal - plannedKcal }}
           history={[...prevMonthFoods.filter((f) => f.date < date), ...foods.filter((f) => f.date <= date)]} onAdd={addToMeal} />
       )}
+
+{date === today() && <Section label="Compras"><ShoppingList /></Section>}
 
       <Section label="Água"><WaterCard date={date} targetMl={t.waterMl} /></Section>
 

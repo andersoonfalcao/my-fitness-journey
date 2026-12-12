@@ -1,6 +1,6 @@
 import { BEST_MODELS, generateJson, Schema } from "./ai";
 import { foodsKey, readCloudOnce, waterKey } from "./cloud-store";
-import { FEEL_LABEL, KEYS, targets, type BodyEntry, type FoodEntry, type MeasureEntry, type Profile, type WaterLog, type WeightEntry, type WorkoutRecord } from "./store";
+import { FEEL_LABEL, KEYS, targets, type MealType, type BodyEntry, type FoodEntry, type MeasureEntry, type Profile, type WaterLog, type WeightEntry, type WorkoutRecord } from "./store";
 import { bestSets, recordTotal, strengthHistory } from "./workout-stats";
 import { sportLabel, stravaKey, type StravaActivity } from "./strava";
 import { cardioAsActivity, cardioKey, type CardioRecord } from "./cardio";
@@ -12,11 +12,51 @@ import { addDays, readSleep, readWeight } from "./insights";
 import { weekStart, weekStats } from "./week";
 import type { Plan } from "./plan";
 
-/** One line of the conversation with the assistant (the "Pergunte ao forma" chat in the header). */
-export type CoachMessage = { role: "user" | "coach"; text: string };
+/**
+ * Something the coach offers to do in the app. Nothing changes until the person taps Confirmar on the card,
+ * and every action can be undone from the same card.
+ */
+export type CoachAction =
+  | { type: "comida"; meal: Exclude<MealType, "suplementos">; text: string }
+  | { type: "agua"; ml: number }
+  | { type: "peso"; kg: number }
+  | { type: "pular_treino" }
+  | { type: "semana_leve" };
+export type ActionState = {
+  status: "pendente" | "feita" | "cancelada" | "desfeita";
+  /** Foods estimated for a "comida" action (shown before confirming, saved as they are). */
+  foods?: { name: string; grams: number; kcal: number; p: number; c: number; f: number; fiber: number }[];
+  /** What undoing needs: the ids added, the value before. */
+  undo?: { ids?: string[]; before?: number | null; deload?: unknown };
+};
 
-/** The conversation is kept on this device only, so it survives closing the app. */
+/** One line of the conversation with the assistant (the coach chat in the tab bar). */
+export type CoachMessage = { role: "user" | "coach"; text: string; action?: CoachAction & ActionState };
+
+/** The conversation is kept in the account (since 2026-12-12; before, on the device under the same key). */
 export const COACH_STORAGE_KEY = "forma.coach";
+export const COACH_KEEP = 60;
+
+const MEALS = ["cafe", "almoco", "lanche", "jantar"] as const;
+
+/** The action the AI asked for, checked: unknown types and values out of range become null. */
+export function parseAction(raw: unknown): CoachAction | null {
+  if (!raw || typeof raw !== "object") return null;
+  const a = raw as Record<string, unknown>;
+  const num = (v: unknown) => (typeof v === "number" ? v : Number(String(v ?? "").replace(",", ".")));
+  switch (a["tipo"]) {
+    case "comida": {
+      const text = typeof a["alimentos"] === "string" ? a["alimentos"].trim() : "";
+      const meal = MEALS.find((m) => m === a["refeicao"]);
+      return text && meal ? { type: "comida", meal, text } : null;
+    }
+    case "agua": { const ml = Math.round(num(a["ml"])); return ml >= 50 && ml <= 3000 ? { type: "agua", ml } : null; }
+    case "peso": { const kg = Math.round(num(a["kg"]) * 100) / 100; return kg >= 30 && kg <= 250 ? { type: "peso", kg } : null; }
+    case "pular_treino": return { type: "pular_treino" };
+    case "semana_leve": return { type: "semana_leve" };
+    default: return null;
+  }
+}
 
 const FOCUS_LABEL: Record<Profile["focus"], string> = {
   perder: "perder gordura",
@@ -35,9 +75,28 @@ Regras:
 - Carga: "forca" tem a primeira e a última carga mais pesada de cada exercício e a melhor série; "treinos" traz os mais recentes, com cargaTotalKg = soma de peso × repetições. "plano" traz os treinos do plano com séries × repetições.
 - Peso: "peso.tendencia" é kg por semana (negativo = perdendo); "peso.previsaoMeta" é a data prevista para a meta.
 - Saúde: não dê diagnóstico médico nem indique remédios; diante de dor, lesão, tontura ou sintoma, oriente procurar um profissional. Suplementos só em termos gerais (os que ele já usa estão em "suplementos").
-- Assunto fora de treino, alimentação, sono e saúde geral: responda em uma frase e volte ao tema.`;
+- Assunto fora de treino, alimentação, sono e saúde geral: responda em uma frase e volte ao tema.
+Ações: quando o aluno PEDIR para registrar ou mudar algo, preencha "acao" com um destes tipos (senão, tipo "nenhuma"):
+- "comida": registrar o que ele comeu hoje. "alimentos" = o que ele disse, com as quantidades ("2 ovos mexidos e 1 pão francês"); "refeicao" = cafe, almoco, lanche ou jantar (pelo que ele disse, senão pelo horário em "agora").
+- "agua": registrar água bebida hoje, em "ml" (1 copo = 250 ml, 1 garrafa = 500 ml).
+- "peso": registrar o peso de hoje em "kg".
+- "pular_treino": pular o próximo treino de musculação da sequência (ele passa para o seguinte).
+- "semana_leve": aplicar 7 dias de semana leve (menos séries, mesma carga, corridas leves), quando ele pedir para aliviar o treino por cansaço ou dor leve.
+Com uma ação, a "resposta" explica em 1 ou 2 frases o que vai mudar e diz que ele confirma no botão abaixo; nunca diga que já fez. Pedidos que nenhuma ação cobre (trocar exercício, mudar o plano, mexer na corrida): explique onde fazer isso no app.`;
 
-const SCHEMA = Schema.object({ properties: { resposta: Schema.string() } });
+const SCHEMA = Schema.object({
+  properties: {
+    resposta: Schema.string(),
+    acao: Schema.object({
+      properties: {
+        tipo: Schema.enumString({ enum: ["nenhuma", "comida", "agua", "peso", "pular_treino", "semana_leve"] }),
+        alimentos: Schema.string(), refeicao: Schema.enumString({ enum: [...MEALS] }), ml: Schema.number(), kg: Schema.number(),
+      },
+      optionalProperties: ["alimentos", "refeicao", "ml", "kg"],
+    }),
+  },
+  optionalProperties: ["acao"],
+});
 
 const months = (date: string) => [addDays(date, -40), date].map((d) => d.slice(0, 7)).filter((m, i, all) => all.indexOf(m) === i);
 
@@ -158,12 +217,13 @@ export async function coachData({ uid, date, profile, weights, history, plan }: 
 }
 
 /** Asks the assistant; `past` is the conversation so far (the last turns go along so follow-ups make sense). */
-export async function askCoach(question: string, past: CoachMessage[], inputs: Inputs): Promise<string> {
+export async function askCoach(question: string, past: CoachMessage[], inputs: Inputs): Promise<{ text: string; action: CoachAction | null }> {
   const data = await coachData(inputs);
   const conversation = past.slice(-8).map((m) => `${m.role === "user" ? "Aluno" : "Assistente"}: ${m.text}`).join("\n");
-  const prompt = `dados = ${JSON.stringify(data)}\n\n${conversation ? `Conversa até aqui:\n${conversation}\n\n` : ""}Pergunta do aluno: ${question}`;
-  const result = (await generateJson(SYSTEM, SCHEMA, prompt, { models: BEST_MODELS, timeoutMs: 45_000 })) as { resposta?: unknown };
+  const now = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const prompt = `agora = ${inputs.date} ${now}\ndados = ${JSON.stringify(data)}\n\n${conversation ? `Conversa até aqui:\n${conversation}\n\n` : ""}Pergunta do aluno: ${question}`;
+  const result = (await generateJson(SYSTEM, SCHEMA, prompt, { models: BEST_MODELS, timeoutMs: 45_000 })) as { resposta?: unknown; acao?: unknown };
   const answer = typeof result.resposta === "string" ? result.resposta.trim() : "";
   if (!answer) throw new Error("A IA não respondeu. Tente perguntar de outro jeito.");
-  return answer;
+  return { text: answer, action: parseAction(result.acao) };
 }

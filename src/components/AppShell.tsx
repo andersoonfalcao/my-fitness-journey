@@ -1,3 +1,4 @@
+import { FirstSteps, useSetupOpen } from "@/components/FirstSteps";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { Bell, CalendarDays, Dumbbell, Flame, Home, Mic, Moon, Plus, RefreshCw, Settings, Sun, TrendingUp, User, UserRound, Utensils } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -53,6 +54,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   // A device with notifications on is kept subscribed and its reminder settings and sign-in fresh at the server.
   const [settings, , settingsReady] = useSettings();
   const [profile] = useLocal<Profile | null>(KEYS.profile, null);
+  const setupOpen = useSetupOpen();
   // The coach notices compare today's protein with the target, which only the app computes.
   const pushContext = profile ? { proteinTarget: targets(profile, today()).protein, goalWeight: profile.maintain?.goalWeight ?? profile.goalWeight } : {};
   useEffect(() => {
@@ -179,7 +181,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </header>
       <CoachChat open={coachOpen} onOpenChange={setCoachOpen} />
       <main className="mx-auto max-w-6xl px-4 pb-6 pt-4">
-        {children}
+        {setupOpen ? <FirstSteps /> : children}
       </main>
       {/* The notices live in Avisos; this hidden copy only counts them for the badge (fresh on every screen change). */}
       <div hidden aria-hidden key={pathname} ref={setProbe}>{pathname !== "/avisos" && <NoticeList profile={profile} />}</div>
@@ -294,13 +296,9 @@ export function MacroBar({ name, value, max, color }: { name: string; value: num
   );
 }
 
+/** No profile yet: the first steps (goal, days, body, connections) instead of the whole profile form. */
 export function NeedProfile() {
-  return (
-    <EmptyState icon={UserRound} title="Vamos começar pelo seu perfil"
-      action={<Link to="/perfil" className={buttonVariants({ size: "lg" })}>Preencher perfil</Link>}>
-      Responda algumas perguntas sobre você e sua meta. Com isso calculo suas calorias, macros e monto seu plano de treino.
-    </EmptyState>
-  );
+  return <FirstSteps />;
 }
 
 /**

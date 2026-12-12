@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth } from "@/lib/auth";
 import { useLocal } from "@/lib/store";
+import { AutoPlaylistRow } from "@/components/SpotifyPlayer";
 import { disconnectSpotify, redirectUri, SPOTIFY_APP_KEY, SPOTIFY_CLIENT_ID, SPOTIFY_KEY, startSpotifyConnect, type SpotifyApp, type SpotifyAuth } from "@/lib/spotify";
 
 /** Configurações: connect the person's Spotify, used as a remote control during the workout. */
@@ -52,6 +53,12 @@ export function SpotifyCard() {
           <Button type="button" loading={busy} disabled={!ready} onClick={() => void connect()} className="rounded-full">Conectar ao Spotify</Button>
         ) : null}
       </div>
+      {connected && (
+        <div className="mt-4 space-y-2">
+          <AutoPlaylistRow kind="strength" />
+          <AutoPlaylistRow kind="run" />
+        </div>
+      )}
       {ready && !connected && !clientId && (
         <div className="mt-4 rounded-2xl bg-muted p-4 text-sm">
           <p>Para ligar, crie um app em <b>developer.spotify.com</b> (Web API), com esta Redirect URI:</p>

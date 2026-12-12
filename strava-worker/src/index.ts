@@ -1,6 +1,7 @@
 // Strava bridge for the forma app (Cloudflare Worker).
 // Strava tokens never reach the browser: they live in KV keyed by the Firebase user id, and every request
 // must carry that user's Firebase ID token. The Strava client secret is a Worker secret.
+import { accountRoute } from "./account";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { pushRoute, runDaily, type NotifyEnv } from "./notify";
 import { healthKeyRoute, ingestHealth } from "./health";
@@ -146,6 +147,8 @@ export default {
       const backup = await backupRoute(path, request, env, uid);
       if (typeof backup === "string") return new Response(backup, { headers: { "Content-Type": "application/json", ...headers } });
       if (backup) return json(backup[0], backup[1], headers);
+      const account = await accountRoute(path, request, env, uid);
+      if (account) return json(account[0], account[1], headers);
       const health = await healthKeyRoute(path, request, env, uid);
       if (health) return json(health[0], health[1], headers);
 
