@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
-import { Pause, Play } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Image as ImageIcon, Pause, Play, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PHOTO_CREDIT, photosFor } from "@/lib/exercise-photos";
+import { VIDEO_CREDIT, VIDEO_PREF_KEY, videoFor } from "@/lib/exercise-videos";
 import type { Exercise } from "@/lib/exercises";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +16,8 @@ type ExerciseMediaProps = {
 
 export function ExerciseMedia({ exercise, compact = false, className, onOpen }: ExerciseMediaProps) {
   const photos = photosFor(exercise.id);
+  const video = compact ? undefined : videoFor(exercise.id);
+  const [wantVideo, setWantVideo] = useState(() => { try { return localStorage.getItem(VIDEO_PREF_KEY) === "1"; } catch { return false; } });
   const [playing, setPlaying] = useState(false);
   const [frame, setFrame] = useState(0);
 
@@ -34,6 +37,13 @@ export function ExerciseMedia({ exercise, compact = false, className, onOpen }: 
   const openButton = onOpen && (
     <button type="button" onClick={onOpen} aria-label={`Ver detalhes de ${exercise.name}`} className="absolute inset-0 rounded-[inherit]" />
   );
+
+  const chooseVideo = (on: boolean) => {
+    setWantVideo(on);
+    try { localStorage.setItem(VIDEO_PREF_KEY, on ? "1" : "0"); } catch { /* private mode */ }
+  };
+
+  if (video && wantVideo) return <ExerciseVideo src={video} name={exercise.name} className={className} onPhotos={photos ? () => chooseVideo(false) : undefined} />;
 
   if (!photos) {
     return (
@@ -60,6 +70,11 @@ export function ExerciseMedia({ exercise, compact = false, className, onOpen }: 
       ))}
       {!compact && <span className="absolute bottom-2 left-2 rounded bg-white/80 px-1.5 text-xs text-muted-foreground">{PHOTO_CREDIT}</span>}
       {openButton}
+      {video && (
+        <button type="button" onClick={() => chooseVideo(true)} className="absolute right-2 top-2 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-black/70 px-3 text-xs font-bold text-white">
+          <Video className="h-4 w-4" aria-hidden />Ver vídeo
+        </button>
+      )}
       <Button
         type="button"
         variant="secondary"
@@ -71,6 +86,35 @@ export function ExerciseMedia({ exercise, compact = false, className, onOpen }: 
       >
         {playing ? <Pause /> : <Play />}
       </Button>
+    </div>
+  );
+}
+
+/**
+ * The wger clip, looped and muted; tap pauses, 0,5× slows it down. Streamed only when shown (`preload="metadata"`
+ * until it plays), since each clip is several megabytes.
+ */
+function ExerciseVideo({ src, name, className, onPhotos }: { src: string; name: string; className?: string | undefined; onPhotos?: (() => void) | undefined }) {
+  const ref = useRef<HTMLVideoElement>(null);
+  const [slow, setSlow] = useState(false);
+  const [paused, setPaused] = useState(false);
+  useEffect(() => { if (ref.current) ref.current.playbackRate = slow ? 0.5 : 1; }, [slow, src]);
+  const toggle = () => {
+    const v = ref.current;
+    if (!v) return;
+    if (v.paused) void v.play(); else v.pause();
+  };
+  const chip = "inline-flex min-h-9 items-center gap-1.5 rounded-full bg-black/70 px-3 text-xs font-bold text-white";
+  return (
+    <div className={cn("relative overflow-hidden bg-black", className)}>
+      <video ref={ref} key={src} src={src} autoPlay muted loop playsInline preload="metadata" aria-label={`Vídeo de execução de ${name}`}
+        onPlay={() => setPaused(false)} onPause={() => setPaused(true)} onClick={toggle} className="h-full w-full object-contain" />
+      {paused && <span className="pointer-events-none absolute inset-0 grid place-items-center"><span className="grid h-14 w-14 place-items-center rounded-full bg-black/60 text-white"><Play className="h-7 w-7 translate-x-0.5" /></span></span>}
+      <div className="absolute right-2 top-2 flex gap-1.5">
+        <button type="button" onClick={() => setSlow((s) => !s)} aria-pressed={slow} className={cn(chip, slow && "bg-reward text-on-reward")}>0,5×</button>
+        {onPhotos && <button type="button" onClick={onPhotos} className={chip}><ImageIcon className="h-4 w-4" aria-hidden />Fotos</button>}
+      </div>
+      <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 text-[0.6875rem] text-white/85">{VIDEO_CREDIT}</span>
     </div>
   );
 }
