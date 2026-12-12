@@ -9,7 +9,7 @@ test("every video points to an exercise of the library, as a wger clip", () => {
   expect(ids.length).toBe(VIDEO_COUNT);
   for (const id of ids) {
     expect(library.includes(`id: "${id}"`)).toBe(true);
-    expect(videoFor(id)).toMatch(/^https:\/\/wger\.de\/media\/exercise-video\/\d+\/[0-9a-f-]+\.mp4$/);
+    expect(videoFor(id)).toMatch(/^https:\/\/wger\.de\/media\/exercise-video\/\d+\/[0-9a-f-]+\.mp4$/i);
   }
   expect(videoFor("supino-reto")).toBeDefined();
   expect(videoFor("prancha")).toBeUndefined();

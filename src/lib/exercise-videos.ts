@@ -1,6 +1,6 @@
 // Execution videos from wger (https://wger.de, CC BY-SA 4.0, recorded by Goulart): short gym clips, streamed from
 // wger.de when the person turns video on (each is ~5–10 MB, so they are never preloaded). Exercises without a clip
-// of the same movement keep the free-exercise-db photos. Mapping checked by hand on 2026-12-12 (77 exercises).
+// of the same movement keep the free-exercise-db photos. Mapping checked by hand on 2026-12-12 (76 exercises; supino-articulado left out: its clip has no known codec).
 
 const BASE = "https://wger.de/media/exercise-video/";
 export const VIDEO_CREDIT = "Vídeo: Goulart · wger.de (CC BY-SA 4.0)";
@@ -65,7 +65,6 @@ const VIDEOS: Record<string, string> = {
   "rosca-scott-halter": "584/b9e771b9-0a63-4157-9aa2-6c3ccbeccfc3.mp4",
   "rosca-unilateral-cabo": "95/8294680f-3e56-4947-af14-9d66645dd8e2.MP4",
   "supino-aberto": "73/cfb72002-898f-443a-a124-a0bce8a2e6ad.MP4",
-  "supino-articulado": "379/8de493cd-9bed-4791-8260-1a11485452a0.mp4",
   "supino-inclinado": "537/e8987644-a057-43e4-a404-b9794dfe23ad.mp4",
   "supino-inclinado-barra": "538/1add5513-4c51-49d1-affe-e8ccfc6a4526.mp4",
   "supino-inclinado-cabo": "1660/af97b9ee-c20c-48d1-9618-c660cf9627c3.MP4",
