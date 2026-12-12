@@ -45,12 +45,12 @@ export function TrainingInsights({ planned, streakRow = true }: { planned: numbe
   return (
     <>
       {streakRow && streak >= 2 && (
-        <p className="flex items-center gap-2 rounded-3xl surface-card px-5 py-3 text-sm">
+        <p className="flex items-center gap-2 rounded-2xl surface-card px-5 py-3 text-sm">
           <Flame className="h-5 w-5 shrink-0 text-warning" aria-hidden /><b>{streakText(streak)}</b>
         </p>
       )}
       {tired && (
-        <section className="flex items-start gap-3 rounded-3xl border border-warning/40 bg-warning/10 p-4">
+        <section className="flex items-start gap-3 rounded-2xl border border-warning/40 bg-warning/10 p-4">
           <Activity className="mt-0.5 h-5 w-5 shrink-0 text-warning-text" aria-hidden />
           <p className="min-w-0 flex-1 text-sm">
             <b>{tired.days} dias seguidos de treino, sem descanso.</b> O corpo evolui na recuperação: inclua um dia livre antes do próximo treino pesado.

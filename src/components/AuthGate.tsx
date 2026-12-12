@@ -37,7 +37,7 @@ function Screen({ children }: { children: ReactNode }) {
         <div className="mb-8 text-center font-display text-5xl font-bold tracking-tight text-foreground">
           forma<span className="text-brand">.</span>
         </div>
-        <div className="animate-fade-up rounded-3xl surface-card p-6 shadow-md">{children}</div>
+        <div className="animate-fade-up rounded-2xl surface-card p-6 shadow-md">{children}</div>
       </div>
     </div>
   );

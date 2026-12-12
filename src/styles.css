@@ -21,46 +21,55 @@
  *     type scale, radii, shadows and motion.
  *
  *  Contrast (WCAG 2.1 AA, checked on bg and both surfaces):
- *  - Body text ≥ 15:1, secondary text ≥ 5.2:1 in both themes.
- *  - Light theme: the emerald #059669 gives 3.8:1 on white, enough for icons,
- *    rings and bars (3:1) but not for small text. Text and filled buttons use
- *    --accent-strong #047857 (5.5:1 with white). Amber text uses #B45309.
- *  - Dark theme: filled emerald buttons carry dark text (#0F1115, 7.4:1);
- *    white on #10B981 would be 2.5:1.
+ *  - Body text ≥ 15:1, secondary text ≥ 5.5:1 in both themes.
+ *  - Light theme: graphite #161616 for actions and progress (17:1 on white);
+ *    filled buttons carry lime #D8FF3E type (15:1). Lime is never text on light
+ *    surfaces, only a fill (level badge, XP, rewards) with graphite type.
+ *  - Dark theme: lime #D8FF3E for actions and progress (16:1 on the bg);
+ *    filled buttons carry near-black type #0C0C0C.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
+/* Palette "Grafite e lima": graphite actions on light, lime actions on dark, lime for reward (level, XP, streak). */
 :root {
   color-scheme: light;
 
   /* Background & surfaces (surface-1 cards, surface-2 wells/inputs/chips, surface-3 hover/pressed) */
-  --bg: #f7f8fa;
+  --bg: #f4f5f6;
   --surface-1: #ffffff;
-  --surface-2: #eef0f3;
-  --surface-3: #e4e7eb;
-  --overlay: rgb(18 21 26 / 0.48);
+  --surface-2: #edeff1;
+  --surface-3: #e2e5e8;
+  --overlay: rgb(18 21 24 / 0.5);
 
   /* Text */
-  --text: #12151a;
-  --text-muted: #5b6470;
-  --text-subtle: #7c8591; /* placeholders and disabled only, never body text */
+  --text: #121518;
+  --text-muted: #555d66;
+  --text-subtle: #7a838c; /* placeholders and disabled only, never body text */
 
   /* Borders */
-  --line: #e3e6ea;
-  --line-strong: #c9ced5;
+  --line: #e2e5e8;
+  --line-strong: #c9ced4;
 
-  /* Accent — main actions, progress, goals met */
-  --accent-base: #059669;
-  --accent-strong: #047857; /* text on light surfaces and filled buttons */
-  --accent-hover: #065f46;
-  --on-accent: #ffffff;
-  --accent-soft: color-mix(in srgb, var(--accent-base) 12%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent-base) 40%, transparent);
+  /* Accent — main actions, progress, today. Graphite in light, with lime type on filled buttons. */
+  --accent-base: #161616;
+  --accent-strong: #161616;
+  --accent-hover: #000000;
+  --accent-step: #000000; /* the "step" under filled buttons */
+  --on-accent: #d8ff3e;
+  --accent-soft: #ecf5c9;
+  --accent-line: color-mix(in srgb, var(--accent-base) 30%, transparent);
+
+  /* Reward — level, XP, streak and won achievements */
+  --reward: #d8ff3e;
+  --on-reward: #161616;
+  /* Coach — mission cards and the coach button */
+  --coach: #161616;
+  --on-coach: #ffffff;
 
   /* Semantic */
-  --success: #059669;
-  --success-text: #047857;
-  --warning: #f59e0b; /* alerts and the streak only */
+  --success: #16a34a;
+  --success-text: #15803d;
+  --warning: #f59e0b; /* alerts only */
   --warning-text: #b45309;
   --on-warning: #12151a;
   --danger: #dc2626;
@@ -70,7 +79,6 @@
   --info-text: #0369a1;
 
   /* Data (charts and macro bars) */
-  /* Each macro its own hue, apart from the emerald of calories/progress and the sky of water (all ≥ 4.5:1 on white). */
   --data-protein: #7c3aed;
   --data-carbs: #2563eb;
   --data-fat: #db2777;
@@ -83,39 +91,45 @@
   --brand-strava: #fc4c02;
 
   /* Elevation: soft shadows in light; in dark the surface tone carries the elevation */
-  --shadow-1: 0 1px 2px rgb(18 21 26 / 0.05), 0 1px 3px rgb(18 21 26 / 0.06);
-  --shadow-2: 0 4px 12px rgb(18 21 26 / 0.08), 0 2px 4px rgb(18 21 26 / 0.04);
-  --shadow-3: 0 16px 40px rgb(18 21 26 / 0.16), 0 4px 12px rgb(18 21 26 / 0.06);
+  --shadow-1: 0 1px 2px rgb(18 21 24 / 0.04), 0 1px 3px rgb(18 21 24 / 0.05);
+  --shadow-2: 0 4px 12px rgb(18 21 24 / 0.08), 0 2px 4px rgb(18 21 24 / 0.04);
+  --shadow-3: 0 16px 40px rgb(18 21 24 / 0.16), 0 4px 12px rgb(18 21 24 / 0.06);
 }
 
 .dark {
   color-scheme: dark;
 
-  --bg: #0f1115;
-  --surface-1: #181b21;
-  --surface-2: #22262e;
-  --surface-3: #2c313a;
-  --overlay: rgb(0 0 0 / 0.64);
+  --bg: #0c0e10;
+  --surface-1: #171a1d;
+  --surface-2: #212529;
+  --surface-3: #2b3035;
+  --overlay: rgb(0 0 0 / 0.66);
 
-  --text: #f2f4f7;
-  --text-muted: #9aa3af;
-  --text-subtle: #737c88;
+  --text: #eef1f3;
+  --text-muted: #9ba4ad;
+  --text-subtle: #737c86;
 
-  --line: #2a2f37;
-  --line-strong: #3b414b;
+  --line: #272b30;
+  --line-strong: #3a4047;
 
-  --accent-base: #10b981;
-  --accent-strong: #10b981;
-  --accent-hover: #34d399;
-  --on-accent: #0f1115;
-  --accent-soft: color-mix(in srgb, var(--accent-base) 14%, transparent);
-  --accent-line: color-mix(in srgb, var(--accent-base) 45%, transparent);
+  --accent-base: #d8ff3e;
+  --accent-strong: #d8ff3e;
+  --accent-hover: #e6ff7a;
+  --accent-step: #9dbd1f;
+  --on-accent: #0c0c0c;
+  --accent-soft: rgb(216 255 62 / 0.14);
+  --accent-line: rgb(216 255 62 / 0.45);
 
-  --success: #10b981;
-  --success-text: #34d399;
+  --reward: #d8ff3e;
+  --on-reward: #0c0c0c;
+  --coach: #2a2e33;
+  --on-coach: #ffffff;
+
+  --success: #22c55e;
+  --success-text: #4ade80;
   --warning: #f59e0b;
   --warning-text: #fbbf24;
-  --on-warning: #0f1115;
+  --on-warning: #0c0e10;
   --danger: #ef4444;
   --danger-text: #f87171;
   --on-danger: #ffffff;
@@ -177,15 +191,16 @@
 
 @theme inline {
   /* Fonts */
-  --font-display: "Space Grotesk", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Rubik", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
 
   /*
    * Type scale: 12 / 14 / 16 / 20 / 24 / 32 / 48.
    * Tailwind sizes are mapped onto it so every text-* lands on a step.
    */
-  --text-xs: 0.75rem;
-  --text-xs--line-height: 1rem;
+  /* 13 px: the smallest text (captions, chips) was 12 px grey and hard to read on the phone. */
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
   --text-sm: 0.875rem;
   --text-sm--line-height: 1.25rem;
   --text-base: 1rem;
@@ -294,6 +309,11 @@
   --color-info: var(--info);
   --color-info-text: var(--info-text);
   --color-strava: var(--brand-strava);
+  --color-reward: var(--reward);
+  --color-on-reward: var(--on-reward);
+  --color-coach: var(--coach);
+  --color-on-coach: var(--on-coach);
+  --color-brand-step: var(--accent-step);
 }
 
 /* Named text styles, for new code: type-display, type-h1… */
@@ -371,7 +391,6 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
-    font-feature-settings: "cv11", "ss01";
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     -webkit-tap-highlight-color: transparent;

@@ -4,12 +4,12 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/utils";
 
 /**
- * Card surface of the design system: surface-1, hairline border, 20 px radius, soft shadow in light
+ * Card surface of the design system: surface-1, hairline border, 16 px radius, soft shadow in light
  * (in dark the lighter surface tone does the lifting). The same look is available as the `surface-card`
  * class (styles.css) for markup that is not a <Card>.
- * - default: content card · highlight: the hero of a screen (emerald edge) · muted: a quiet well inside a card.
+ * - default: content card · highlight: the hero of a screen (accent edge) · muted: a quiet well inside a card.
  */
-const cardVariants = cva("rounded-3xl text-card-foreground", {
+const cardVariants = cva("rounded-2xl text-card-foreground", {
   variants: {
     variant: {
       default: "surface-card",
@@ -59,7 +59,7 @@ function Eyebrow({ className, tone = "brand", ...props }: React.HTMLAttributes<H
   return <p className={cn("type-overline", color, className)} {...props} />;
 }
 
-const calloutVariants = cva("flex items-start gap-3 rounded-3xl border p-4", {
+const calloutVariants = cva("flex items-start gap-3 rounded-2xl border p-4", {
   variants: {
     tone: {
       brand: "border-brand-line bg-brand-soft",

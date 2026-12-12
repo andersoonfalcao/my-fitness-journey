@@ -43,7 +43,7 @@ export function FoodEditDialog({ entry, onSave, onDelete, onClose }: {
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-3xl sm:max-w-md">
+      <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl sm:max-w-md">
         <DialogHeader><DialogTitle className="pr-6 font-display text-xl leading-tight">{entry.name}</DialogTitle></DialogHeader>
         {supplement ? (
           <p className="text-sm text-muted-foreground">Dose: {entry.dose ?? `${entry.grams} g`}. Para mudar a dose, ajuste a rotina de suplementos.</p>

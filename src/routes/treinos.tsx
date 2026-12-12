@@ -655,14 +655,14 @@ function TreinosPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-4xl font-extrabold">Treinos</h1>
+      <h1 className="type-h1">Treinos</h1>
 
       {/* The gym screen stays short: what was done (history, Strava, weekly sets) lives in its own tab. */}
       {/* Each tab takes the width of its name, so "Histórico" and its count are never cut on a narrow phone. */}
-      <div className="flex gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="Treinos">
+      <div className="flex gap-1 rounded-2xl bg-muted p-1" role="tablist" aria-label="Treinos">
         {([["treino", "Treino", {}], ["corrida", "Corrida", { aba: "corrida" }], ["cardio", "Cardio", { aba: "cardio" }], ["historico", "Histórico", { aba: "historico" }]] as const).map(([value, label, search]) => (
           <Link key={value} to="/treinos" search={search} replace role="tab" aria-selected={tab === value}
-            className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-full px-2 py-2 text-center text-sm font-bold ${tab === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+            className={`inline-flex min-w-0 flex-auto items-center justify-center gap-1 whitespace-nowrap rounded-xl px-2 py-2 text-center text-sm font-bold ${tab === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
             {label}
             {value === "historico" && history.length > 0 && <span className="text-xs font-semibold tabular-nums opacity-70">{history.length}</span>}
           </Link>
@@ -670,7 +670,7 @@ function TreinosPage() {
       </div>
 
       {tab !== "cardio" && cardio && (
-        <Link to="/treinos" search={{ aba: "cardio" }} replace className="flex min-h-11 items-center justify-between gap-3 rounded-3xl border-2 border-primary bg-card px-5 py-2">
+        <Link to="/treinos" search={{ aba: "cardio" }} replace className="flex min-h-11 items-center justify-between gap-3 rounded-2xl border-2 border-primary bg-card px-5 py-2">
           <span className="flex min-w-0 items-center gap-2 text-sm font-bold"><Timer className="h-5 w-5 shrink-0 text-accent" /><span className="truncate">{cardioLabel(cardio)}</span><WorkoutClock startedAt={cardio.startedAt} className="tabular-nums" /></span>
           <span className="shrink-0 text-sm font-semibold underline underline-offset-4">Abrir cardio</span>
         </Link>
@@ -698,8 +698,6 @@ function TreinosPage() {
         onChangeDays={setSchedule}
         onOpenDone={setViewRecords}
       />
-      <ProgramCard plan={plan} history={history} days={profile.days} nextIdx={nextIdx} lockedToday={lockedToday} />
-      <RecoveryCard records={history} dayGroups={[...new Set(day.items.map((it) => byId(it.exId).group))]} dayName={day.name} />
       {!session && plan.days.length > 1 && (
         <div className="-my-3 flex flex-wrap gap-x-5">
           {nextIdx !== 0 && (
@@ -733,12 +731,12 @@ function TreinosPage() {
         </div>
       )}
 
-      <section className="flex items-center gap-3 rounded-3xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_65%)] p-4 shadow-sm sm:p-5">
+      <section className="flex items-center gap-3 rounded-2xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_65%)] p-4 shadow-sm sm:p-5">
         <div className="min-w-0 flex-1">
           <div className="type-overline text-accent">
             {viewingDone ? "Concluído hoje" : isCurrentClass ? `Aula ${classNumber}` : lockedToday && active === nextIdx ? "Próximo treino" : active < nextIdx ? "Já feito nesta sequência" : "Próximos treinos"} · {day.name}
           </div>
-          <h2 className="mt-1 text-balance font-display text-xl font-bold leading-tight sm:text-3xl">{musclesOf(items.map((it) => it.exId))}</h2>
+          <h2 className="mt-1 line-clamp-2 text-balance font-display text-xl font-bold leading-tight sm:text-3xl">{musclesOf(items.map((it) => it.exId))}</h2>
           {/* The method's name flows after the count and wraps inside the card, however long it is. */}
           <p className="mt-1 text-sm leading-snug"><span className="text-muted-foreground">{items.length} exercícios · </span>
             <button type="button" onClick={() => setMethodOpen(true)} className="inline break-words py-1 text-left font-semibold underline-offset-4 hover:underline">{plan.method}<Info className="ml-1 inline h-4 w-4 align-[-3px] text-accent" aria-label="Como o forma monta seu treino" /></button></p>
@@ -752,7 +750,7 @@ function TreinosPage() {
       </section>
 
       {session ? (
-        <div className="sticky top-[calc(3.75rem+env(safe-area-inset-top))] z-20 rounded-3xl border border-brand-line bg-card/90 py-2 pl-4 pr-1.5 shadow-lg backdrop-blur-xl">
+        <div className="sticky top-[calc(3.75rem+env(safe-area-inset-top))] z-20 rounded-2xl border border-brand-line bg-card/90 py-2 pl-4 pr-1.5 shadow-lg backdrop-blur-xl">
           <div className="flex items-center gap-2">
             {/* The name gives way when space is short (a clock past one hour, the rest on screen); the clock never wraps. */}
             <div className="min-w-0 flex-1">
@@ -768,7 +766,7 @@ function TreinosPage() {
           <SpotifyBar className="mb-0.5 mr-1.5 mt-1.5" />
         </div>
       ) : viewingDone ? (
-        <section className="rounded-3xl border border-success/40 bg-success/10 p-4">
+        <section className="rounded-2xl border border-success/40 bg-success/10 p-4">
           <div className="flex items-center gap-3">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-success text-on-brand"><CheckCheck className="h-6 w-6" aria-hidden /></span>
             <div className="min-w-0">
@@ -805,7 +803,7 @@ function TreinosPage() {
           </div>
         </section>
       ) : lockedToday ? (
-        <div className="rounded-3xl border border-border bg-muted/60 px-5 py-4">
+        <div className="rounded-2xl border border-border bg-muted/60 px-5 py-4">
           <p className="text-sm">
             <b>{active === nextIdx ? `${day.name} é o próximo treino e libera amanhã.` : `${day.name}: só para consulta.`}</b>{" "}
             Hoje você já concluiu o {doneTodayName}, e a musculação é um treino por dia. O cardio continua liberado.
@@ -819,11 +817,11 @@ function TreinosPage() {
         </div>
       ) : active === nextIdx ? (
         <button onClick={() => { askRestNotifications(); setSession({ dayName: day.name, startedAt: Date.now() }); }}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary py-4 font-display text-lg font-bold text-primary-foreground">
-          <Play className="h-5 w-5" />Iniciar {day.name}
+          className="pressable inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-4 font-display text-lg font-bold text-primary-foreground shadow-[0_4px_0_var(--accent-step)]">
+          <Play className="h-5 w-5 fill-current" />Iniciar {day.name}
         </button>
       ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-border bg-muted/60 px-5 py-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-muted/60 px-5 py-4">
           <p className="text-sm">
             {active < nextIdx
               ? <><b>{day.name} já foi feito nesta sequência.</b> Aqui é só para consulta.</>
@@ -928,7 +926,7 @@ function TreinosPage() {
             <article key={i} id={`exercicio-${i}`} {...(focusing && open ? swipe : {})}
               className={focusing && open
                 ? `focus-overlay dark fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-background px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] ${spotifyAuth?.refresh ? "pt-[calc(11.5rem+env(safe-area-inset-top))]" : "pt-[calc(7.25rem+env(safe-area-inset-top))]"} text-foreground animate-fade-up`
-                : `scroll-mt-36 overflow-hidden rounded-3xl border transition-[border-color,box-shadow] duration-200 ${finished ? "border-success/40 bg-success/5" : open ? "border-brand-line bg-card shadow-md ring-1 ring-brand-line" : "surface-card"}`}>
+                : `scroll-mt-36 overflow-hidden rounded-2xl border transition-[border-color,box-shadow] duration-200 ${finished ? "border-success/40 bg-success/5" : open ? "border-brand-line bg-card shadow-md ring-1 ring-brand-line" : "surface-card"}`}>
               <button type="button" onClick={() => !focusing && setOpenItem(open ? null : i)} aria-expanded={open} aria-controls={`exercicio-${i}-corpo`}
                 className="flex w-full items-center gap-3 p-3 text-left sm:p-4">
                 <img src={photosFor(ex.id)?.[1] ?? ex.img} alt="" loading="lazy" className={`h-14 w-14 shrink-0 rounded-2xl border border-border object-cover ${focusing && open ? "hidden" : ""}`} />
@@ -962,7 +960,7 @@ function TreinosPage() {
               {open && (
               <div id={`exercicio-${i}-corpo`} className={focusing ? "mx-auto max-w-lg" : "border-t border-border p-3 sm:p-4"}>
                 <div className={focusing ? "flex flex-col gap-3" : "flex gap-3"}>
-                  <ExerciseMedia exercise={ex} compact={!focusing} onOpen={() => setDetail(ex)} className={focusing ? "mx-auto aspect-video w-full max-w-sm rounded-3xl border border-border" : "h-24 w-24 shrink-0 rounded-2xl border border-border sm:h-28 sm:w-28"} />
+                  <ExerciseMedia exercise={ex} compact={!focusing} onOpen={() => setDetail(ex)} className={focusing ? "mx-auto aspect-video w-full max-w-sm rounded-2xl border border-border" : "h-24 w-24 shrink-0 rounded-2xl border border-border sm:h-28 sm:w-28"} />
                   <div className="flex min-w-0 flex-1 flex-wrap content-start gap-2">
                     <Button type="button" variant="secondary" size="sm" onClick={() => setDetail(ex)} className="rounded-full"><Info />Detalhes</Button>
                     {!doneRecord && (
@@ -1254,13 +1252,13 @@ function TreinosPage() {
         {/* The finished workout is a record: adding or combining would change the plan, not what was done. */}
         {!doneRecord && (
           <button type="button" onClick={() => setAdding({ d: active, group: null })}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-border px-4 py-3 text-sm font-bold text-muted-foreground hover:border-accent hover:text-foreground">
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border px-4 py-3 text-sm font-bold text-muted-foreground hover:border-accent hover:text-foreground">
             <Plus className="h-5 w-5" />Adicionar exercício
           </button>
         )}
         {!doneRecord && !plan.circuit && day.items.length > 1 && (
           <button type="button" onClick={() => setCombining({ d: active, picked: [] })}
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-border px-4 py-3 text-sm font-bold text-muted-foreground hover:border-accent hover:text-foreground">
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border px-4 py-3 text-sm font-bold text-muted-foreground hover:border-accent hover:text-foreground">
             <Link2 className="h-5 w-5" />Combinar exercícios (bi-set)
           </button>
         )}
@@ -1270,14 +1268,17 @@ function TreinosPage() {
       {(session || (active === nextIdx && !lockedToday)) && (<>
         <SessionCompare previous={lastRecordOf(finishDay.name)} previousTotal={lastFinishTotal} currentTotal={todayTotal} dayName={finishDay.name} />
         <button onClick={() => (pendingItems.length > 0 ? setConfirmFinish(true) : finishWorkout())}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent py-4 font-display text-lg font-bold text-accent-foreground">
+          className="pressable inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-4 font-display text-lg font-bold text-primary-foreground shadow-[0_4px_0_var(--accent-step)]">
           <Check className="h-5 w-5" />Concluir {finishDay.name}
         </button>
       </>)}
+      {/* The program and recovery read after the workout, so the start button is on the first screen. */}
+      <ProgramCard plan={plan} history={history} days={profile.days} nextIdx={nextIdx} lockedToday={lockedToday} />
+      <RecoveryCard records={history} dayGroups={[...new Set(day.items.map((it) => byId(it.exId).group))]} dayName={day.name} />
       </>)}
 
       <AlertDialog open={!!confirmAll} onOpenChange={(open) => !open && setConfirmAll(null)}>
-        <AlertDialogContent className="w-[calc(100%-2rem)] rounded-3xl">
+        <AlertDialogContent className="w-[calc(100%-2rem)] rounded-2xl">
           <AlertDialogHeader>
             <AlertDialogTitle className="font-display text-xl">Concluir {confirmAll?.count} séries?</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1292,7 +1293,7 @@ function TreinosPage() {
       </AlertDialog>
 
       <AlertDialog open={confirmFinish} onOpenChange={setConfirmFinish}>
-        <AlertDialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-3xl">
+        <AlertDialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl">
           <AlertDialogHeader>
             <AlertDialogTitle className="font-display text-xl">Ainda falta exercício</AlertDialogTitle>
             <AlertDialogDescription>
@@ -1318,7 +1319,7 @@ function TreinosPage() {
 
       {tab === "historico" && (<>
         {session && (
-          <Link to="/treinos" search={{}} replace className="pressable flex min-h-14 items-center justify-between gap-3 rounded-3xl border border-brand-line bg-brand-soft px-5 py-3">
+          <Link to="/treinos" search={{}} replace className="pressable flex min-h-14 items-center justify-between gap-3 rounded-2xl border border-brand-line bg-brand-soft px-5 py-3">
             <span className="flex items-center gap-2 text-sm font-bold"><Timer className="h-5 w-5 text-accent" />{session.dayName} em andamento</span>
             <span className="text-sm font-semibold text-accent">Voltar ao treino</span>
           </Link>
@@ -1584,7 +1585,7 @@ function SessionCompare({ previous, previousTotal, currentTotal, dayName, finish
   const diff = currentTotal - previousTotal;
   const pct = previousTotal > 0 ? Math.round((diff / previousTotal) * 100) : null;
   return (
-    <section className="rounded-3xl border-2 border-primary bg-card p-4">
+    <section className="rounded-2xl border-2 border-primary bg-card p-4">
       <h2 className="font-display text-lg font-bold">Peso total da sessão</h2>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div className="rounded-2xl bg-muted p-3">
@@ -1777,7 +1778,7 @@ function SetsAndRest({ total, done, labels, caption, onComplete, completeHint, r
   const canComplete = !!onComplete && !resting;
   const c = RING_BOX / 2;
   return (
-    <div data-sets-ring className="mt-3 rounded-3xl bg-muted/60 p-2">
+    <div data-sets-ring className="mt-3 rounded-2xl bg-muted/60 p-2">
       <div className="relative mx-auto aspect-square w-full max-w-[340px]">
         <svg viewBox={`0 0 ${RING_BOX} ${RING_BOX}`} className="absolute inset-0 h-full w-full -rotate-90" aria-hidden>
           <circle cx={c} cy={c} r={OUTER_R} fill="none" strokeWidth="18" className="stroke-border" strokeDasharray={pieces(total).replace(` 0 ${OUTER_C}`, "")} />
@@ -1952,7 +1953,7 @@ function WorkoutComplete({ ask, onClose, onResume }: {
   const tonnes = (kg: number) => (kg >= 1000 ? `${(kg / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} t` : `${kgNumber(kg)} kg`);
   return (
     <Dialog open={!!ask} onOpenChange={(open) => !open && onClose(feel, false)}>
-      <DialogContent className="top-0 left-0 h-[100dvh] max-h-none w-full max-w-none translate-x-0 translate-y-0 gap-0 overflow-y-auto rounded-none border-0 bg-background p-0 sm:top-[50%] sm:left-[50%] sm:h-auto sm:max-h-[92dvh] sm:max-w-md sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-3xl sm:border">
+      <DialogContent className="top-0 left-0 h-[100dvh] max-h-none w-full max-w-none translate-x-0 translate-y-0 gap-0 overflow-y-auto rounded-none border-0 bg-background p-0 sm:top-[50%] sm:left-[50%] sm:h-auto sm:max-h-[92dvh] sm:max-w-md sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-2xl sm:border">
         {ask && s && (
           <div className="flex min-h-full flex-col px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))] sm:pt-8">
             <div className="text-center">
@@ -2131,7 +2132,7 @@ function WorkoutHistory({ records, onDelete, onShare }: { records: WorkoutRecord
           return { r, index, done, planned, total, prs, diff: total > 0 && beforeTotal > 0 ? total - beforeTotal : null };
         }).reverse().map(({ r, index, done, planned, total, prs, diff }) => {
           return (
-            <details key={r.id} className="group rounded-3xl surface-card px-4 py-3">
+            <details key={r.id} className="group rounded-2xl surface-card px-4 py-3">
               <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
                 <div className="flex items-center gap-3">
                   <div className="min-w-0 flex-1">
@@ -2175,7 +2176,7 @@ function WeeklyVolume({ records }: { records: WorkoutRecord[] }) {
   const groups = (Object.keys(GROUP_LABEL) as Group[]).filter((g) => g !== "cardio");
   const pct = (n: number) => `${(Math.min(n, SCALE_SETS) / SCALE_SETS) * 100}%`;
   return (
-    <section className="space-y-3 rounded-3xl surface-card p-4">
+    <section className="space-y-3 rounded-2xl surface-card p-4">
       <div>
         <h2 className="text-xl font-bold">Séries da semana por músculo</h2>
         <p className="text-xs text-muted-foreground">
@@ -2386,7 +2387,7 @@ function RecoveryCard({ records, dayGroups, dayName }: { records: WorkoutRecord[
       ? `${names(almostToday)} ${almostToday.length === 1 ? "está quase pronto" : "estão quase prontos"} para o ${dayName}`
       : resting > 0 ? `${resting} ${resting === 1 ? "músculo ainda se recupera" : "músculos ainda se recuperam"}, nenhum do ${dayName}` : "Todos os músculos treinados estão recuperados";
   return (
-    <details className="group rounded-3xl surface-card px-4 py-3">
+    <details className="group rounded-2xl surface-card px-4 py-3">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">
           <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">Recuperação dos músculos</span>
@@ -2445,7 +2446,7 @@ function ProgramCard({ plan, history, days, nextIdx, lockedToday }: { plan: Plan
     return { n, ...w, start, done, planned, missed: n < now.week ? Math.max(0, days - done.length) : 0 };
   });
   return (
-    <details className="group rounded-3xl surface-card px-4 py-3">
+    <details className="group rounded-2xl surface-card px-4 py-3">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
         <span className="min-w-0 flex-1">
           <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">Ciclo {now.cycle} · semana {now.week} de {CYCLE_WEEKS}</span>

@@ -55,7 +55,7 @@ export function MacrosCard({ t, end = today(), className = "" }: { t: Targets; e
   const todayTotals = totals[6]!;
 
   return (
-    <section className={`rounded-3xl surface-card p-4 sm:p-5 ${className}`}>
+    <section className={`rounded-2xl surface-card p-4 sm:p-5 ${className}`}>
       <button type="button" onClick={() => setOpen(true)} className="flex w-full items-center justify-between gap-2 text-left" aria-haspopup="dialog">
         <h2 className="font-display text-xl font-bold">Macros</h2>
         <span className="inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground">
@@ -96,7 +96,7 @@ export function MacrosCard({ t, end = today(), className = "" }: { t: Targets; e
       </ul>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-3xl sm:max-w-lg">
+        <DialogContent className="max-h-[90vh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="font-display text-2xl">Macros</DialogTitle>
             <DialogDescription>Cada barra enche até a meta do dia. Uma marca no topo indica que passou da meta.</DialogDescription>

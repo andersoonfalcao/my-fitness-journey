@@ -70,7 +70,7 @@ export function SleepCard({ date }: { date: string }) {
   const has = day?.sleepMin !== undefined;
   return (
     <>
-      <section id="sono" className="scroll-mt-24 flex items-center gap-3 rounded-3xl surface-card py-3 pl-4 pr-2">
+      <section id="sono" className="scroll-mt-24 flex items-center gap-3 rounded-2xl surface-card py-3 pl-4 pr-2">
         <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[color-mix(in_srgb,var(--data-protein)_14%,transparent)] text-[var(--data-protein)]">
           <BedDouble className="h-5 w-5" aria-hidden />
         </span>

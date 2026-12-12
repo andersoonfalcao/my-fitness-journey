@@ -53,7 +53,7 @@ export function ReadinessCard({ date }: { date: string }) {
   const r = readinessScore(day, before, ready, run);
   const band = BAND[r.band];
   return (
-    <section className="rounded-3xl surface-card p-5 sm:p-6" aria-label={`Prontidão ${r.score} de 100: ${band.label}`}>
+    <section className="rounded-2xl surface-card p-5 sm:p-6" aria-label={`Prontidão ${r.score} de 100: ${band.label}`}>
       <div className="flex items-center gap-5">
         <ProgressRing value={r.score} max={100} size={112} stroke={11} color={band.color} label={`Prontidão ${r.score}`}>
           <div className="type-number text-4xl leading-none">{r.score}</div>
@@ -96,7 +96,7 @@ export function HealthToday({ date, age, showReadiness = true }: { date: string;
   if (day.restingHr !== undefined) tiles.push([HeartPulse, "Repouso", `${day.restingHr} bpm`, null, null]);
   if (!tiles.length) return null;
   return (
-    <Link to="/corpo" search={{ aba: "evolucao" }} hash="saude" className="block rounded-3xl surface-card p-6">
+    <Link to="/corpo" search={{ aba: "evolucao" }} hash="saude" className="block rounded-2xl surface-card p-6">
       <div className="flex items-baseline justify-between gap-2">
         <h2 className="text-xl font-bold">Sua Mi Band hoje</h2>
         {day.at > 0 && <span className="shrink-0 text-xs text-muted-foreground">atualizado {clock(new Date(day.at).toISOString())}</span>}

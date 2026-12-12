@@ -51,7 +51,7 @@ function ProgressPage() {
           ["/mes", LineIcon, "Retrospectiva do mês", "O mês comparado com o anterior"],
           ["/corpo", Scale, "Corpo", "Pesagens, IMC e bioimpedância"],
         ] as const).map(([to, Icon, title, sub]) => (
-          <Link key={to} to={to} search={to === "/corpo" ? { aba: "evolucao" } : {}} className="pressable flex min-h-16 items-center gap-3 rounded-3xl surface-card px-4 py-3 hover:border-line-strong">
+          <Link key={to} to={to} search={to === "/corpo" ? { aba: "evolucao" } : {}} className="pressable flex min-h-16 items-center gap-3 rounded-2xl surface-card px-4 py-3 hover:border-line-strong">
             <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-accent"><Icon className="h-5 w-5" aria-hidden /></span>
             <span className="min-w-0 flex-1"><span className="block font-semibold">{title}</span><span className="block truncate text-xs text-muted-foreground">{sub}</span></span>
             <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />

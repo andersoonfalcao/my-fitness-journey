@@ -7,17 +7,18 @@ import { cn } from "@/lib/utils";
 
 /**
  * Buttons of the design system (tokens in src/styles.css).
- * - default: the main action of a screen (emerald). One per screen or card.
+ * - default: the main action of a screen (graphite with lime type in light, lime in dark), standing on a "step"
+ *   shadow. One per screen or card.
  * - secondary: neutral filled; outline: bordered; ghost: text only; destructive: deletes.
  * Every size keeps a touch area of at least 44 px: the smaller ones extend it invisibly (::after).
  * States: hover, pressed (scales down), disabled, focus ring, and `loading` (spinner, not clickable).
  */
 const baseButtonVariants = cva(
-  "relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-full font-semibold cursor-pointer transition-[background-color,border-color,color,transform,opacity] duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-45 disabled:cursor-not-allowed aria-busy:cursor-progress after:absolute after:-inset-1 after:content-[''] [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
+  "relative inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-[14px] font-semibold cursor-pointer transition-[background-color,border-color,color,transform,opacity] duration-150 ease-out active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-45 disabled:cursor-not-allowed aria-busy:cursor-progress after:absolute after:-inset-1 after:content-[''] [&_svg]:pointer-events-none [&_svg]:size-4 [&_svg]:shrink-0",
   {
     variants: {
       variant: {
-        default: "bg-primary text-primary-foreground shadow-sm hover:bg-brand-hover",
+        default: "bg-primary text-primary-foreground shadow-[0_3px_0_var(--accent-step)] hover:bg-brand-hover active:translate-y-px active:shadow-[0_1px_0_var(--accent-step)]",
         destructive: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
         outline: "border border-input bg-card text-foreground hover:bg-muted hover:border-line-strong",
         secondary: "bg-secondary text-secondary-foreground hover:bg-surface-3",

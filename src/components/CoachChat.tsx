@@ -75,7 +75,7 @@ export function CoachChat({ open, onOpenChange }: { open: boolean; onOpenChange:
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
         <DialogPrimitive.Content
-          className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[92dvh] max-w-2xl flex-col rounded-t-3xl border-t border-border bg-background text-foreground shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:bottom-6 sm:h-[80dvh] sm:rounded-3xl sm:border"
+          className="fixed inset-x-0 bottom-0 z-50 mx-auto flex h-[92dvh] max-w-2xl flex-col rounded-t-3xl border-t border-border bg-background text-foreground shadow-lg data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:bottom-6 sm:h-[80dvh] sm:rounded-2xl sm:border"
         >
           <div className="flex items-center gap-3 border-b border-border px-4 py-3">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Sparkles className="h-5 w-5" aria-hidden /></span>
@@ -107,7 +107,7 @@ export function CoachChat({ open, onOpenChange }: { open: boolean; onOpenChange:
               <ol className="flex flex-col gap-3">
                 {messages.map((m, i) => (
                   <li key={i} className={m.role === "user" ? "flex justify-end" : "flex justify-start"}>
-                    <span className={`max-w-[85%] whitespace-pre-line rounded-3xl px-4 py-2.5 text-sm leading-relaxed ${
+                    <span className={`max-w-[85%] whitespace-pre-line rounded-2xl px-4 py-2.5 text-sm leading-relaxed ${
                       m.role === "user" ? "rounded-br-lg bg-primary text-primary-foreground" : "rounded-bl-lg bg-muted"}`}>
                       {m.role === "coach" && <span className="sr-only">forma: </span>}{m.text}
                     </span>
@@ -116,7 +116,7 @@ export function CoachChat({ open, onOpenChange }: { open: boolean; onOpenChange:
               </ol>
             )}
             {busy && (
-              <p className="mt-3 inline-flex items-center gap-2 rounded-3xl bg-muted px-4 py-2.5 text-sm text-muted-foreground">
+              <p className="mt-3 inline-flex items-center gap-2 rounded-2xl bg-muted px-4 py-2.5 text-sm text-muted-foreground">
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />Olhando seus registros…
               </p>
             )}
@@ -138,7 +138,7 @@ export function CoachChat({ open, onOpenChange }: { open: boolean; onOpenChange:
               placeholder={profile ? "Sua pergunta" : "Preencha o perfil primeiro"}
               disabled={!profile}
               maxLength={500}
-              className="max-h-32 min-h-11 flex-1 resize-none rounded-3xl border border-input bg-card px-4 py-2.5 text-sm outline-none focus:border-primary"
+              className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl border border-input bg-card px-4 py-2.5 text-sm outline-none focus:border-primary"
             />
             <button type="submit" disabled={busy || !text.trim() || !profile} aria-label="Enviar pergunta"
               className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground disabled:opacity-40">

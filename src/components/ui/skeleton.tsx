@@ -13,8 +13,8 @@ function ScreenSkeleton({ cards = 3 }: { cards?: number }) {
         <Skeleton className="h-3 w-32" />
         <Skeleton className="h-9 w-48" />
       </div>
-      <Skeleton className="h-44 w-full rounded-3xl" />
-      {Array.from({ length: cards - 1 }, (_, i) => <Skeleton key={i} className="h-28 w-full rounded-3xl" />)}
+      <Skeleton className="h-44 w-full rounded-2xl" />
+      {Array.from({ length: cards - 1 }, (_, i) => <Skeleton key={i} className="h-28 w-full rounded-2xl" />)}
     </div>
   );
 }

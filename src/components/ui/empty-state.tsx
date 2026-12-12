@@ -10,7 +10,7 @@ export function EmptyState({ icon: Icon, title, children, action, compact = fals
   icon?: React.ComponentType<{ className?: string }>; title: string; children?: React.ReactNode; action?: React.ReactNode; compact?: boolean; className?: string;
 }) {
   return (
-    <div className={cn("flex flex-col items-center text-center", compact ? "gap-2 py-6" : "gap-3 rounded-3xl border border-dashed border-line-strong px-6 py-10", className)}>
+    <div className={cn("flex flex-col items-center text-center", compact ? "gap-2 py-6" : "gap-3 rounded-2xl border border-dashed border-line-strong px-6 py-10", className)}>
       {Icon && (
         <span className={cn("grid place-items-center rounded-full bg-brand-soft text-accent", compact ? "h-11 w-11" : "h-14 w-14")}>
           <Icon className={compact ? "h-5 w-5" : "h-6 w-6"} aria-hidden />

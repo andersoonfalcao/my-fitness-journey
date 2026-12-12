@@ -3,22 +3,23 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { fmtKg, foodsKey, KEYS, targets, today, useLocal, type FoodEntry, type Profile, type WeightEntry, type WorkoutSession, type WaterLog, waterKey } from "@/lib/store";
 import { WorkoutNow } from "@/components/WorkoutNow";
 import { nextWorkoutIndex, type Plan } from "@/lib/plan";
-import { NeedProfile } from "@/components/AppShell";
+import { NeedProfile, RefreshButton } from "@/components/AppShell";
 import { byId } from "@/lib/exercises";
 import { ExerciseMedia } from "@/components/ExerciseMedia";
 import { DayClose } from "@/components/DayClose";
 import { HealthToday, ReadinessCard } from "@/components/HealthToday";
 import { SleepCard } from "@/components/SleepCard";
-import { CheckCheck, ChevronRight, Droplets, Dumbbell, HeartPulse, Moon, Play, Plus } from "lucide-react";
+import { CheckCheck, ChevronRight, Dumbbell, HeartPulse, Moon, Play } from "lucide-react";
 import { toast } from "sonner";
-import { ActivityRings, ProgressBar, type RingSpec } from "@/components/ui/meter";
 import { Card, Eyebrow } from "@/components/ui/card";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button";
 import { addDays, weekStart } from "@/lib/week";
 import { cardioByDate, cardioKey, type CardioRecord } from "@/lib/cardio";
 import { stravaKey, type StravaActivity } from "@/lib/strava";
 import { defaultTrainingDays, musclesOf } from "@/components/WeekPlan";
-import { StreakBadge } from "@/components/TrainingInsights";
+import { useTrainedDays } from "@/lib/trained";
+import { XP } from "@/lib/journey";
+import { CoachMission, DayNumbers, DayStrip, DayTimeline, type MissionAction } from "@/components/DayJourney";
 import { WeekGoal } from "@/components/WeekGoal";
 
 export const Route = createFileRoute("/")({
@@ -46,6 +47,7 @@ function Index() {
   // A workout in progress takes the top of the screen and the place of the "Treino de hoje" card.
   const [session] = useLocal<WorkoutSession | null>(KEYS.session, null);
   const [water, setWater] = useLocal<WaterLog>(waterKey(today()), {});
+  const trained = useTrainedDays();
 
   if (!ready) return <ScreenSkeleton />;
   if (!profile) return <NeedProfile />;
@@ -70,72 +72,46 @@ function Index() {
     setWater((l) => ({ ...l, [today()]: (l[today()] ?? 0) + ml }));
     toast.success(`+${ml} ml de água`);
   };
-  const rings: RingSpec[] = [
-    { label: "Calorias", value: sum.kcal, max: t.kcal, color: "var(--data-kcal)" },
-    { label: "Proteína", value: sum.p, max: t.protein, color: "var(--data-protein)" },
-    { label: "Água", value: waterMl, max: t.waterMl, color: "var(--data-water)" },
-  ];
-  const ringsClosed = rings.every((r) => r.value >= r.max);
-
+  const proteinLeft = Math.round(t.protein - sum.p);
+  const waterLeft = t.waterMl - waterMl;
+  const hour = new Date().getHours();
+  const hello = `${hour < 12 ? "Bom dia" : hour < 18 ? "Boa tarde" : "Boa noite"}${profile.name ? `, ${profile.name.split(" ")[0]}` : ""}.`;
+  const nowMeal = hour < 10 ? "o café da manhã" : hour < 15 ? "o almoço" : hour < 19 ? "o lanche" : "o jantar";
+  const trainedToday = doneToday.length > 0 || cardioToday.length > 0;
+  // The coach's mission: the one thing worth doing now, in this order.
+  const mission: { text: string; xp?: number; action?: MissionAction } =
+    session ? { text: `${hello} Seu treino está em andamento. Volte e conclua quando terminar.`, xp: XP.workout, action: { label: "Voltar ao treino", to: "/treinos" } }
+    : next && !restToday && !trainedToday ? { text: `${hello} Hoje é ${next.name}: ${musclesOf(next.items.map((it) => it.exId)).toLowerCase()}, ${next.items.length} exercícios.`, xp: XP.workout, action: { label: "Ver treino", to: "/treinos" } }
+    : day.length === 0 ? { text: `${hello} ${restToday ? "Hoje é descanso. " : ""}Ainda não tem nada registrado hoje: comece por ${nowMeal}.`, xp: XP.foodDay, action: { label: "Registrar refeição", to: "/alimentacao", hash: "registrar" } }
+    : proteinLeft >= 20 ? { text: `${hello} ${restToday && !trainedToday ? "Hoje é descanso. " : ""}Faltam ${proteinLeft} g de proteína para a meta. Um filé de frango de 150 g dá uns 45 g.`, xp: XP.fullDay, action: { label: "Registrar refeição", to: "/alimentacao", hash: "registrar" } }
+    : waterLeft >= 500 ? { text: `${hello} Faltam ${(waterLeft / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} L de água. Um copo agora ajuda.`, action: { label: "+250 ml de água", onClick: () => addWater(250) } }
+    : { text: `${hello} Dia bem encaminhado. Depois da última refeição, feche o dia para receber a análise.`, action: { label: "Fechar o dia", onClick: () => document.getElementById("fechar-o-dia")?.scrollIntoView({ behavior: "smooth" }) } };
   const toGoal = Math.abs(current - profile.goalWeight);
+  const active = new Set([...foods.map((f) => f.date), ...weights.map((w) => w.date), ...trained]);
+
   return (
     <div className="space-y-5">
-      <header className="animate-fade-up">
-        <Eyebrow tone="muted">
-          {new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
-        </Eyebrow>
-        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <h1 className="type-h1">Olá, {profile.name || "você"}.</h1>
-          <StreakBadge planned={profile.days} />
+      <header className="animate-fade-up flex items-end justify-between gap-3">
+        <div className="min-w-0">
+          <Eyebrow tone="muted">
+            {new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
+          </Eyebrow>
+          <h1 className="type-h1 mt-0.5">Hoje</h1>
         </div>
+        <RefreshButton />
       </header>
 
-      <ReadinessCard date={today()} />
+      {/* Phone: one column. Wide screens: the plan for now on the left, the day's log on the right. */}
+      <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="space-y-5">
+      <DayStrip active={active} trainingDays={trainingDays} />
 
-      <SleepCard date={today()} />
+      <CoachMission text={mission.text} xp={mission.xp} action={mission.action} />
 
       {session && <WorkoutNow session={session} plan={plan} />}
 
-      <Card>
-        <div className="flex items-center justify-between gap-3">
-          <h2 className="type-h3">{ringsClosed ? "Anéis fechados!" : "Seus anéis de hoje"}</h2>
-          {ringsClosed && <span className="rounded-full bg-success/15 px-2.5 py-1 text-xs font-semibold text-success-text animate-pop">dia completo</span>}
-        </div>
-        <div className="mt-4 flex items-center gap-5">
-          <ActivityRings rings={rings} size={148} stroke={15} />
-          <dl className="min-w-0 flex-1 space-y-3">
-            <div>
-              <dt className="type-overline" style={{ color: "var(--data-kcal)" }}>Calorias</dt>
-              <dd className="type-number text-xl leading-tight">{Math.round(sum.kcal).toLocaleString("pt-BR")}<span className="text-sm font-medium text-muted-foreground"> / {t.kcal.toLocaleString("pt-BR")}</span></dd>
-              <dd className="text-xs text-muted-foreground">{left >= 0 ? `faltam ${left.toLocaleString("pt-BR")} kcal` : `${Math.abs(left).toLocaleString("pt-BR")} kcal acima`}</dd>
-            </div>
-            <div>
-              <dt className="type-overline" style={{ color: "var(--data-protein)" }}>Proteína</dt>
-              <dd className="type-number text-xl leading-tight">{Math.round(sum.p)}<span className="text-sm font-medium text-muted-foreground"> / {t.protein} g</span></dd>
-            </div>
-            <div>
-              <dt className="type-overline" style={{ color: "var(--data-water)" }}>Água</dt>
-              <dd className="type-number text-xl leading-tight">{(waterMl / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}<span className="text-sm font-medium text-muted-foreground"> / {(t.waterMl / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} L</span></dd>
-            </div>
-          </dl>
-        </div>
-        <div className="mt-5 grid grid-cols-2 gap-x-4 gap-y-1 border-t border-border pt-4">
-          {([["Carboidratos", sum.c, t.carbs, "var(--data-carbs)"], ["Gorduras", sum.f, t.fat, "var(--data-fat)"]] as const).map(([name, value, max, color]) => (
-            <div key={name} className="min-w-0">
-              <div className="flex items-baseline justify-between gap-2 text-xs"><span className="font-semibold">{name}</span><span className="tabular-nums text-muted-foreground">{Math.round(value)}/{max} g</span></div>
-              <ProgressBar className="mt-1" size="sm" value={value} max={max} color={color} label={name} />
-            </div>
-          ))}
-        </div>
-        <div className="mt-5 grid grid-cols-[1fr_auto] gap-2">
-          <Link to="/alimentacao" className={buttonVariants({ variant: "secondary" })}><Plus />Registrar refeição</Link>
-          <Button type="button" variant="outline" onClick={() => addWater(250)} aria-label="Adicionar 250 ml de água"><Droplets className="text-info" />250 ml</Button>
-        </div>
-      </Card>
-
-
       {doneToday.length === 0 && cardioToday.length > 0 ? (
-        <Link to="/treinos" search={next && !restToday ? {} : { aba: "historico" }} className="pressable flex items-center gap-4 rounded-3xl border border-brand-line bg-brand-soft p-5 sm:p-6">
+        <Link to="/treinos" search={next && !restToday ? {} : { aba: "historico" }} className="pressable flex items-center gap-4 rounded-2xl border border-brand-line bg-brand-soft p-5 sm:p-6">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand text-on-brand animate-pop"><CheckCheck className="h-6 w-6" /></span>
           <div className="min-w-0 flex-1">
             <Eyebrow tone="success">Treino de hoje · concluído</Eyebrow>
@@ -145,7 +121,7 @@ function Index() {
           <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
         </Link>
       ) : doneToday.length > 0 ? (
-        <Link to="/treinos" search={{ aba: "historico" }} className="pressable flex items-center gap-4 rounded-3xl border border-brand-line bg-brand-soft p-5 sm:p-6">
+        <Link to="/treinos" search={{ aba: "historico" }} className="pressable flex items-center gap-4 rounded-2xl border border-brand-line bg-brand-soft p-5 sm:p-6">
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand text-on-brand animate-pop"><CheckCheck className="h-6 w-6" /></span>
           <div className="min-w-0 flex-1">
             <Eyebrow tone="success">Treino de hoje · concluído</Eyebrow>
@@ -206,8 +182,23 @@ function Index() {
         </Card>
       )}
 
+      <DayNumbers kcal={sum.kcal} kcalTarget={t.kcal} bars={[
+        { label: "Proteína", value: sum.p, max: t.protein, unit: "g", color: "var(--data-protein)" },
+        { label: "Carbo", value: sum.c, max: t.carbs, unit: "g", color: "var(--data-carbs)" },
+        { label: "Gordura", value: sum.f, max: t.fat, unit: "g", color: "var(--data-fat)" },
+        { label: "Água", value: waterMl / 1000, max: t.waterMl / 1000, unit: "L", color: "var(--data-water)", digits: 2 },
+      ]} />
+
+      </div>
+      <div className="space-y-5">
+      <ReadinessCard date={today()} />
+
+      <SleepCard date={today()} />
+
+      <DayTimeline foods={day} weights={weights} waterMl={waterMl} waterTarget={t.waterMl} onWater={() => addWater(250)} />
+
       <div className="grid grid-cols-2 gap-3">
-        <Link to="/corpo" search={{ aba: "evolucao" }} className="pressable flex flex-col justify-between rounded-3xl surface-card p-4 hover:border-line-strong">
+        <Link to="/corpo" search={{ aba: "evolucao" }} className="pressable flex flex-col justify-between rounded-2xl surface-card p-4 hover:border-line-strong">
           <span className="type-overline text-muted-foreground">Peso</span>
           <span className="type-number mt-1 text-3xl leading-none">{fmtKg(current)}<span className="text-sm font-semibold text-muted-foreground"> kg</span></span>
           <span className="mt-2 text-xs font-semibold text-accent">{toGoal < 0.1 ? "Meta atingida!" : `faltam ${fmtKg(toGoal)} kg`}</span>
@@ -218,7 +209,7 @@ function Index() {
       {/* Sunday evening and Monday: the week just lived, one tap away. */}
       {[0, 1].includes(new Date().getDay()) && (
         <Link to="/semana" search={new Date().getDay() === 1 ? { inicio: weekStart(addDays(today(), -1)) } : {}}
-          className="pressable flex min-h-14 items-center justify-between gap-3 rounded-3xl surface-card px-5 py-3 hover:border-line-strong">
+          className="pressable flex min-h-14 items-center justify-between gap-3 rounded-2xl surface-card px-5 py-3 hover:border-line-strong">
           <span className="min-w-0">
             <Eyebrow>{new Date().getDay() === 1 ? "Semana passada" : "Domingo"}</Eyebrow>
             <span className="block font-semibold">Veja o resumo da semana</span>
@@ -230,6 +221,8 @@ function Index() {
       <HealthToday date={today()} age={profile.age} showReadiness={false} />
 
       <DayClose profile={profile} date={today()} />
+      </div>
+      </div>
     </div>
   );
 }

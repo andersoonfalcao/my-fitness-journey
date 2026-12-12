@@ -7,7 +7,7 @@ export type ThemePreference = "system" | Theme;
 
 const STORAGE_KEY = "forma.theme";
 // Status bar / browser chrome colour for each theme: the page background (--bg in styles.css).
-const BAR_COLOR: Record<Theme, string> = { light: "#f7f8fa", dark: "#0f1115" };
+const BAR_COLOR: Record<Theme, string> = { light: "#f4f5f6", dark: "#0c0e10" };
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 /**

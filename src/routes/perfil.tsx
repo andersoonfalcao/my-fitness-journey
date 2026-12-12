@@ -4,11 +4,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { fmtKg, KEYS, roundKg, targets, today, useLocal, type Focus, type Level, type Profile, type WeightEntry } from "@/lib/store";
 import { generatePlan, type Plan } from "@/lib/plan";
-import { Activity, ArrowRight, CalendarDays, Clock, Dumbbell, Eye, Pencil, RefreshCw, Target, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
+import { Activity, ArrowRight, CalendarDays, Clock, Dumbbell, Eye, Pencil, RefreshCw, Settings, Target, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { MethodPicker } from "@/components/MethodPicker";
 import { CalibrationCard } from "@/components/CalibrationCard";
-import { AchievementsGrid } from "@/components/Achievements";
+import { AchievementsGrid, JourneyCard } from "@/components/Achievements";
 import { RegenerateDialog } from "@/components/RegenerateDialog";
 
 export const Route = createFileRoute("/perfil")({
@@ -135,7 +135,7 @@ function PerfilPage() {
 
       {!showForm && saved ? <>
         {latest && Math.abs(latest.kg - saved.weight) >= 0.5 && (
-          <section className="flex flex-col gap-3 rounded-3xl border border-brand-line bg-brand-soft p-4 sm:flex-row sm:items-center sm:justify-between">
+          <section className="flex flex-col gap-3 rounded-2xl border border-brand-line bg-brand-soft p-4 sm:flex-row sm:items-center sm:justify-between">
             <p className="min-w-0 flex-1 text-sm">
               Sua última pesagem foi <b>{fmtKg(latest.kg)} kg</b> em {new Date(`${latest.date}T12:00:00`).toLocaleDateString("pt-BR")}. As metas de calorias e macros ainda usam <b>{fmtKg(saved.weight)} kg</b>.
             </p>
@@ -146,7 +146,7 @@ function PerfilPage() {
         <CalibrationCard profile={saved} />
       </> : <>
 
-      <section className="rounded-3xl surface-card p-6">
+      <section className="rounded-2xl surface-card p-6">
         <h2 className="text-xl font-bold">1. Sobre você</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-3">
           <label className="block">
@@ -174,7 +174,7 @@ function PerfilPage() {
         </div>
       </section>
 
-      <section className="rounded-3xl surface-card p-6">
+      <section className="rounded-2xl surface-card p-6">
         <h2 className="text-xl font-bold">2. Foco principal</h2>
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           {FOCUS.map((f) => (
@@ -187,7 +187,7 @@ function PerfilPage() {
         </div>
       </section>
 
-      <section className="rounded-3xl surface-card p-6">
+      <section className="rounded-2xl surface-card p-6">
         <h2 className="text-xl font-bold">3. Rotina de treino</h2>
         <div className="mt-4 space-y-5">
           <div>
@@ -220,7 +220,7 @@ function PerfilPage() {
         </div>
       </section>
 
-      <section className="space-y-4 rounded-3xl surface-card p-6">
+      <section className="space-y-4 rounded-2xl surface-card p-6">
         <div>
           <h2 className="text-xl font-bold">4. Método de treino</h2>
           <p className="text-sm text-muted-foreground">Sugerido pelo seu foco, nível e dias por semana. Toque em outro para mudar.</p>
@@ -229,7 +229,7 @@ function PerfilPage() {
       </section>
       </>}
 
-      <section className="rounded-3xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_70%)] p-6 shadow-sm">
+      <section className="rounded-2xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_70%)] p-6 shadow-sm">
         <h2 className="text-xl font-bold">Suas metas diárias</h2>
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
           {[["Calorias", t.kcal.toLocaleString("pt-BR"), "kcal"], ["Proteína", `${t.protein}`, "g"], ["Carboidratos", `${t.carbs}`, "g"], ["Gorduras", `${t.fat}`, "g"]].map(([a, b, c]) => (
@@ -250,7 +250,13 @@ function PerfilPage() {
         toast.success(weekendExtra ? `Fim de semana com +${weekendExtra} kcal por dia` : "Mesma meta todos os dias");
       }} />}
 
+      {!showForm && saved && <JourneyCard profile={saved} />}
       {!showForm && saved && <AchievementsGrid profile={saved} />}
+      {!showForm && (
+        <Link to="/configuracoes" className="flex min-h-14 items-center gap-3 rounded-2xl surface-card px-4 font-semibold">
+          <Settings className="h-5 w-5 text-muted-foreground" aria-hidden /><span className="flex-1">Configurações</span><span className="hidden text-sm font-normal text-muted-foreground sm:inline">tema, avisos, conexões</span><ArrowRight className="h-4 w-4 text-muted-foreground" aria-hidden />
+        </Link>
+      )}
 
       {showForm && (
         <div className="flex flex-col gap-3 sm:flex-row">
@@ -265,7 +271,7 @@ function PerfilPage() {
         </div>
       )}
       {!showForm && plan && (
-        <section className="rounded-3xl surface-card p-5">
+        <section className="rounded-2xl surface-card p-5">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             <Dumbbell className="h-4 w-4 shrink-0 text-accent" aria-hidden />Plano atual
           </div>
@@ -325,7 +331,7 @@ function ProfileSummary({ p, current, start }: { p: Profile; current: number; st
   ];
   return (
     <div className="space-y-4">
-      <section className="rounded-3xl surface-card p-6">
+      <section className="rounded-2xl surface-card p-6">
         {/* Phone: start on its own line, then current → what is left → goal. Wider screens: one line. */}
         <div className="flex flex-wrap items-start justify-center gap-y-4 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] sm:gap-6">
           <WeightFigure label="Início" value={start?.kg} sub={start ? new Date(`${start.date}T12:00:00`).toLocaleDateString("pt-BR") : undefined} className="w-full sm:w-auto" />
@@ -373,7 +379,7 @@ function WeekSplit({ profile, onChange }: { profile: Profile; onChange: (extra: 
   const current = profile.weekendExtra ?? 0;
   const base = targets(profile).weekKcal;
   return (
-    <section className="rounded-3xl surface-card p-5">
+    <section className="rounded-2xl surface-card p-5">
       <h2 className="text-lg font-bold">Calorias na semana</h2>
       <p className="mt-1 text-sm text-muted-foreground">Coma um pouco menos de segunda a sexta para ter mais no sábado e no domingo. O total da semana não muda.</p>
       <p className="mt-3 text-sm font-bold">Calorias a mais no sábado e no domingo</p>

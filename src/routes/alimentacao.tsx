@@ -203,7 +203,7 @@ function FoodPage() {
       {tab === "historico" ? (
         <FoodHistory t={t} onEdit={(d) => { setDate(d); void navigate({ to: "/alimentacao", search: {}, replace: true }); window.scrollTo({ top: 0 }); }} />
       ) : (<>
-      <section className="rounded-3xl surface-card p-5 sm:p-6">
+      <section className="rounded-2xl surface-card p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="type-overline text-accent">
             {date === today() ? "Hoje" : new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" })}
@@ -247,6 +247,12 @@ function FoodPage() {
         )}
       </section>
 
+      {/* The plate photo (AI) and the search, in the page: fixed above the tab bar they stacked a second bar over it. */}
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="button" size="lg" onClick={() => openAdd(undefined, "ia")}><Camera />Foto do prato</Button>
+        <Button type="button" size="lg" variant="outline" onClick={() => openAdd(undefined, "busca")}><Plus />Adicionar</Button>
+      </div>
+
       <div id="refeicoes" className="grid scroll-mt-24 gap-3 md:grid-cols-2">
         {[...MEALS, { v: "suplementos" as const, t: "Suplementos" }].map((m) => {
           const items = day.filter((f) => f.meal === m.v);
@@ -254,7 +260,7 @@ function FoodPage() {
           if (m.v === "suplementos" && items.length === 0) return null;
           const kcal = items.reduce((a, f) => a + f.kcal, 0);
           return (
-            <section key={m.v} className={`min-w-0 rounded-3xl p-4 ${items.length === 0 && plan.length === 0 ? "border border-dashed border-line-strong" : "surface-card"}`}>
+            <section key={m.v} className={`min-w-0 rounded-2xl p-4 ${items.length === 0 && plan.length === 0 ? "border border-dashed border-line-strong" : "surface-card"}`}>
               <div className="flex items-center gap-3">
                 <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-xl ${items.length ? "bg-brand-soft" : "bg-muted"}`} aria-hidden>{MEAL_ICON[m.v]}</span>
                 <div className="min-w-0 flex-1">
@@ -328,7 +334,7 @@ function FoodPage() {
       {date === today() && <FastingCard />}
 
       <Dialog open={adding} onOpenChange={setAdding}>
-        <DialogContent className="top-auto bottom-0 left-0 max-h-[92dvh] w-full max-w-none translate-x-0 translate-y-0 gap-0 rounded-b-none rounded-t-3xl p-0 pb-[env(safe-area-inset-bottom)] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:bottom-auto sm:top-[50%] sm:left-[50%] sm:max-w-2xl sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-3xl sm:pb-0">
+        <DialogContent className="top-auto bottom-0 left-0 max-h-[92dvh] w-full max-w-none translate-x-0 translate-y-0 gap-0 rounded-b-none rounded-t-3xl p-0 pb-[env(safe-area-inset-bottom)] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:bottom-auto sm:top-[50%] sm:left-[50%] sm:max-w-2xl sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-2xl sm:pb-0">
           <div className="sticky top-0 z-10 border-b border-border bg-popover px-5 pb-3 pt-2">
             <div className="mx-auto mb-2 h-1.5 w-10 rounded-full bg-line-strong sm:hidden" aria-hidden />
             <DialogTitle className="text-xl">{planning ? "Planejar" : "Registrar"} · {mealLabel}</DialogTitle>
@@ -367,11 +373,11 @@ function FoodPage() {
           ))}
         </div>
         <QuickMeals date={date} meal={meal} mealLabel={mealLabel} onAdd={addItems} />
-        <div className="mt-4 grid grid-cols-4 gap-1 rounded-3xl bg-muted p-1 sm:inline-grid">
-          <button onClick={() => setMode("busca")} className={`flex flex-col items-center gap-0.5 rounded-3xl px-2 py-2 text-xs font-bold sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm ${mode === "busca" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><Search className="h-4 w-4" />Buscar</button>
-          <button onClick={() => setMode("produto")} className={`flex flex-col items-center gap-0.5 rounded-3xl px-2 py-2 text-xs font-bold sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm ${mode === "produto" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><ScanBarcode className="h-4 w-4" />Produto</button>
-          <button onClick={() => setMode("ia")} className={`flex flex-col items-center gap-0.5 rounded-3xl px-2 py-2 text-xs font-bold sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm ${mode === "ia" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><Sparkles className="h-4 w-4 text-accent" /><span className="sm:hidden">Com IA</span><span className="hidden sm:inline">Descrever com IA</span></button>
-          <button onClick={() => setMode("receita")} className={`flex flex-col items-center gap-0.5 rounded-3xl px-2 py-2 text-xs font-bold sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm ${mode === "receita" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><ChefHat className="h-4 w-4" />Receita</button>
+        <div className="mt-4 grid grid-cols-4 gap-1 rounded-2xl bg-muted p-1 sm:inline-grid">
+          <button onClick={() => setMode("busca")} className={`flex flex-col items-center gap-0.5 rounded-2xl px-2 py-2 text-xs font-bold sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm ${mode === "busca" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><Search className="h-4 w-4" />Buscar</button>
+          <button onClick={() => setMode("produto")} className={`flex flex-col items-center gap-0.5 rounded-2xl px-2 py-2 text-xs font-bold sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm ${mode === "produto" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><ScanBarcode className="h-4 w-4" />Produto</button>
+          <button onClick={() => setMode("ia")} className={`flex flex-col items-center gap-0.5 rounded-2xl px-2 py-2 text-xs font-bold sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm ${mode === "ia" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><Sparkles className="h-4 w-4 text-accent" /><span className="sm:hidden">Com IA</span><span className="hidden sm:inline">Descrever com IA</span></button>
+          <button onClick={() => setMode("receita")} className={`flex flex-col items-center gap-0.5 rounded-2xl px-2 py-2 text-xs font-bold sm:flex-row sm:gap-1.5 sm:px-4 sm:text-sm ${mode === "receita" ? "bg-card shadow-sm" : "text-muted-foreground"}`}><ChefHat className="h-4 w-4" />Receita</button>
         </div>
 
         {mode === "produto" ? (
@@ -468,14 +474,6 @@ function FoodPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Thumb-reach shortcuts above the tab bar: the plate photo (AI) and the search. */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-20 px-4 lg:bottom-6">
-        <div className="pointer-events-auto mx-auto grid max-w-md grid-cols-2 gap-2 rounded-full border border-border bg-card/90 p-1.5 shadow-lg backdrop-blur-xl">
-          <Button type="button" onClick={() => openAdd(undefined, "ia")}><Camera />Foto do prato</Button>
-          <Button type="button" variant="secondary" onClick={() => openAdd(undefined, "busca")}><Plus />Adicionar</Button>
-        </div>
-      </div>
-      <div className="h-16" aria-hidden />
       <FoodEditDialog
         entry={editing?.entry ?? null}
         onClose={() => setEditing(null)}
@@ -520,7 +518,7 @@ function FoodHistory({ t, onEdit }: { t: ReturnType<typeof targets>; onEdit: (da
         {days.length === 0 ? (
           <EmptyState icon={Utensils} title="Seu diário começa na próxima refeição">Registre o que comer e os últimos {DAYS_SHOWN} dias aparecem aqui, com calorias e macros.</EmptyState>
         ) : days.map(({ date, d, items, sum }) => (
-          <details key={date} className="group rounded-3xl surface-card px-4 py-3">
+          <details key={date} className="group rounded-2xl surface-card px-4 py-3">
             <summary className="flex cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
               <span className="min-w-0 flex-1">
                 <span className="block text-xs font-bold uppercase tracking-wider text-muted-foreground">

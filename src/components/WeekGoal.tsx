@@ -18,7 +18,7 @@ export function WeekGoal({ planned, compact = false }: { planned: number; compac
   if (compact) {
     // Hoje: a tile beside the weight, the week as a row of small segments.
     return (
-      <Link to="/semana" aria-label={`Meta semanal: ${Math.min(done, n)} de ${n} treinos. Ver a semana`} className="pressable flex flex-col justify-between rounded-3xl surface-card p-4 hover:border-line-strong">
+      <Link to="/semana" aria-label={`Meta semanal: ${Math.min(done, n)} de ${n} treinos. Ver a semana`} className="pressable flex flex-col justify-between rounded-2xl surface-card p-4 hover:border-line-strong">
         <span className="type-overline text-muted-foreground">Semana</span>
         <span className="type-number mt-1 text-3xl leading-none">{Math.min(done, n)}<span className="text-sm font-semibold text-muted-foreground"> de {n} treinos</span></span>
         <span className="mt-2 flex gap-1" aria-hidden>
@@ -28,7 +28,7 @@ export function WeekGoal({ planned, compact = false }: { planned: number; compac
     );
   }
   return (
-    <section aria-label={`Meta semanal: ${Math.min(done, n)} de ${n} treinos`} className="rounded-3xl surface-card p-5">
+    <section aria-label={`Meta semanal: ${Math.min(done, n)} de ${n} treinos`} className="rounded-2xl surface-card p-5">
       <div className="mb-3 flex items-baseline justify-between gap-3">
         <h2 className="type-h3">Meta semanal</h2>
         <span className={`text-sm font-medium tabular-nums ${done >= n ? "text-success-text" : "text-muted-foreground"}`}>{done >= n ? (done > n ? `${done} treinos, ${done - n} além da meta` : "meta cumprida") : `${done} de ${n} treinos`}</span>
@@ -62,7 +62,7 @@ export function MeasuresNotice() {
   const days = last ? Math.round((new Date(`${today()}T12:00:00`).getTime() - new Date(`${last}T12:00:00`).getTime()) / 86_400_000) : null;
   return (
     // A reminder that can wait: a quiet row instead of an orange alert.
-    <section role="status" className="flex items-center gap-3 rounded-3xl surface-card py-1 pl-4 pr-2">
+    <section role="status" className="flex items-center gap-3 rounded-2xl surface-card py-1 pl-4 pr-2">
       <Ruler className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
       <Link to="/corpo" hash="medidas" className="flex min-h-12 min-w-0 flex-1 flex-col justify-center py-1.5">
         <span className="text-sm font-bold">{days === null ? "Tirar as medidas" : `Medidas: faz ${days} dias`}</span>
