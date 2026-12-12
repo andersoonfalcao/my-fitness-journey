@@ -1,0 +1,45 @@
+# Publishes the Worker (strava-worker: Strava, Health, notifications, backup) whenever it changes on main.
+# Needs the repository secret CLOUDFLARE_API_TOKEN: a Cloudflare API token made from the "Edit Cloudflare Workers"
+# template (dash.cloudflare.com → My Profile → API Tokens). The Worker's own secrets (Strava, VAPID) stay in Cloudflare.
+name: Publicar o servidor
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "strava-worker/**"
+      # Pure app code the Worker bundles (running coach, cardio join, activity shape).
+      - "src/lib/running.ts"
+      - "src/lib/cardio-core.ts"
+      - "src/lib/strava-types.ts"
+      - ".github/workflows/worker.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: worker
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Conferir o token da Cloudflare
+        env:
+          TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::error::Falta o segredo CLOUDFLARE_API_TOKEN (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: strava-worker
+      - name: Testes
+        run: bun test
+      - name: Publicar
+        working-directory: strava-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: bunx wrangler deploy

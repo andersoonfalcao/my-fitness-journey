@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { syncStrava } from "@/lib/strava";
 import { isIos, runHealthShortcut, useLastHealthSend } from "@/lib/health";
-import { KEYS, today, useLocal, type Profile } from "@/lib/store";
+import { KEYS, targets, today, useLocal, type Profile } from "@/lib/store";
 
 /** Event that opens the coach chat from any screen. */
 export const OPEN_COACH = "forma:coach";
@@ -50,21 +50,23 @@ const MENU = [
 export function AppShell({ children }: { children: ReactNode }) {
   // A device with notifications on is kept subscribed and its reminder settings and sign-in fresh at the server.
   const [settings, , settingsReady] = useSettings();
+  const [profile] = useLocal<Profile | null>(KEYS.profile, null);
+  // The coach notices compare today's protein with the target, which only the app computes.
+  const pushContext = profile ? { proteinTarget: targets(profile, today()).protein, goalWeight: profile.maintain?.goalWeight ?? profile.goalWeight } : {};
   useEffect(() => {
     if (!settingsReady) return;
-    void syncPush(settings);
+    void syncPush(settings, pushContext);
     // An installed app stays open for days: coming back to it is the moment to check the subscription again.
-    const onVisible = () => document.visibilityState === "visible" && void syncPush(settings);
+    const onVisible = () => document.visibilityState === "visible" && void syncPush(settings, pushContext);
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [settingsReady, settings.reminder, settings.reminderTime, JSON.stringify(settings.custom), settings.weeklySummary, settings.monthlyReview]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [settingsReady, settings.reminder, settings.reminderTime, JSON.stringify(settings.custom), settings.weeklySummary, settings.monthlyReview, JSON.stringify(settings.smart), JSON.stringify(pushContext)]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Links like /alimentacao#agua: the section only exists once the account data loads, so wait for it a little.
   const { pathname, hash } = useLocation();
   const closeCalendar = useCloseCalendar();
   const [coachOpen, setCoachOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
-  const [profile] = useLocal<Profile | null>(KEYS.profile, null);
   const [probe, setProbe] = useState<HTMLDivElement | null>(null);
   const notices = useNoticeCount(probe);
   const badge = (to: string) => to === "/avisos" && notices > 0 && pathname !== "/avisos" ? notices : 0;

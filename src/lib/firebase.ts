@@ -1,5 +1,5 @@
 import { getApp, getApps, initializeApp, type FirebaseApp } from "firebase/app";
-import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-check";
+import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider, type AppCheck } from "firebase/app-check";
 import { getAuth, type Auth } from "firebase/auth";
 import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, type Firestore } from "firebase/firestore";
 
@@ -27,12 +27,28 @@ export function firebaseApp(): FirebaseApp {
  */
 const RECAPTCHA_SITE_KEY = "6LePkOAtAAAAACWhwzw-555Eeg6QVgRXTC0DcGqr";
 let appCheckStarted = false;
+let appCheck: AppCheck | null = null;
 
 /** Starts App Check once (before the first AI call), so Gemini requests carry a token proving they come from this app. */
 export function startAppCheck() {
   if (appCheckStarted || !RECAPTCHA_SITE_KEY || typeof window === "undefined") return;
   appCheckStarted = true;
-  initializeAppCheck(firebaseApp(), { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+  appCheck = initializeAppCheck(firebaseApp(), { provider: new ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+}
+
+/**
+ * Whether this device gets an App Check token, the proof AI Logic asks for. "ok" = the AI calls go out verified;
+ * otherwise the reCAPTCHA or App Check error (domain not allowed, key revoked, blocked by the browser).
+ */
+export async function appCheckStatus(): Promise<{ ok: true } | { ok: false; reason: string }> {
+  startAppCheck();
+  if (!appCheck) return { ok: false, reason: "App Check não iniciou neste aparelho." };
+  try {
+    const { token } = await getToken(appCheck, false);
+    return token ? { ok: true } : { ok: false, reason: "O App Check não entregou o token." };
+  } catch (error) {
+    return { ok: false, reason: error instanceof Error ? error.message.slice(0, 200) : "erro desconhecido" };
+  }
 }
 
 let authInstance: Auth | null = null;

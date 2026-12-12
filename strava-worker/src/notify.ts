@@ -20,10 +20,14 @@ export interface NotifyEnv {
  */
 type Custom = { id: string; title: string; body: string; time: string; days: number[]; on: boolean; url?: string; monthDay?: number };
 /** `custom` and the day each one last went out (`customLast`) live in the value: they don't fit the 1 KB metadata. */
-type Stored = { sub: PushSubscriptionJSON; refreshToken: string; custom?: Custom[]; customLast?: Record<string, string> };
+/** Coach notices the device wants (src/lib/push.ts `SmartNotices`). */
+export type Smart = { corrida: boolean; proteina: boolean; peso: boolean; sono: boolean };
+/** Numbers only the app computes, sent with the subscription: the day's protein target and the goal weight. */
+export type SmartContext = { proteinTarget?: number; goalWeight?: number };
+export type Stored = { sub: PushSubscriptionJSON; refreshToken: string; custom?: Custom[]; customLast?: Record<string, string>; smart?: Smart; context?: SmartContext };
 /** `custom`: the device has reminders switched on, so the cron reads its value. */
-type Meta = { daily: boolean; time: string; tz: string; last: string; custom?: boolean };
-type Message = { title: string; body: string; tag: string; url: string };
+export type Meta = { daily: boolean; time: string; tz: string; last: string; custom?: boolean; smart?: boolean };
+export type Message = { title: string; body: string; tag: string; url: string };
 
 const vapid = (env: NotifyEnv): Vapid => ({ publicKey: env.VAPID_PUBLIC_KEY, privateJwk: JSON.parse(env.VAPID_PRIVATE_JWK), subject: "https://apptreino.web.app" });
 const keyOf = (uid: string, id: string) => `push:${uid}:${id}`;
@@ -33,7 +37,7 @@ async function deviceId(endpoint: string) {
 }
 
 /** Sends to one stored device; a subscription the push service no longer knows is removed. */
-async function push(env: NotifyEnv, key: string, message: Message, ttl?: number) {
+export async function push(env: NotifyEnv, key: string, message: Message, ttl?: number) {
   const stored = await env.TOKENS.get<Stored>(key, "json");
   if (!stored) return 0;
   const status = await sendPush(stored.sub, message, vapid(env), ttl);
@@ -41,7 +45,7 @@ async function push(env: NotifyEnv, key: string, message: Message, ttl?: number)
   return status;
 }
 
-function localNow(tz: string, at = new Date()) {
+export function localNow(tz: string, at = new Date()) {
   const parts = Object.fromEntries(
     new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
       .formatToParts(at)
@@ -86,6 +90,45 @@ export async function readUserDocs(env: NotifyEnv, uid: string, refreshToken: st
     if (d.found && json !== undefined) values[d.found.name.split("/").at(-1)!] = JSON.parse(json);
   }
   return values;
+}
+
+/** Saves the user's own documents with their own credentials (same `{ json, updatedAt }` shape the app writes). */
+export async function writeUserDocs(env: NotifyEnv, uid: string, idToken: string, docs: [string, unknown][]) {
+  const base = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents`;
+  const now = new Date().toISOString();
+  const res = await fetch(`https://firestore.googleapis.com/v1/${base}:commit`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      writes: docs.map(([key, value]) => ({
+        update: { name: `${base}/users/${uid}/data/${key}`, fields: { json: { stringValue: JSON.stringify(value) }, updatedAt: { timestampValue: now } } },
+      })),
+    }),
+  });
+  if (!res.ok) throw new Error(`firestore ${res.status}`);
+}
+
+/** A sign-in of the user kept on the server: the one sent for Strava, else one of their devices' push subscriptions. */
+export async function userRefreshToken(env: NotifyEnv, uid: string) {
+  const linked = await env.TOKENS.get(`srt:${uid}`);
+  if (linked) return linked;
+  const page = await env.TOKENS.list({ prefix: `push:${uid}:` });
+  for (const k of page.keys) {
+    const stored = await env.TOKENS.get<Stored>(k.name, "json");
+    if (stored?.refreshToken) return stored.refreshToken;
+  }
+  return null;
+}
+
+/** Sends a notice to every device of the user that has notifications on; returns how many got it. */
+export async function pushUser(env: NotifyEnv, uid: string, message: Message, ttl = 3600) {
+  const page = await env.TOKENS.list({ prefix: `push:${uid}:` });
+  let sent = 0;
+  for (const k of page.keys) {
+    const status = await push(env, k.name, message, ttl).catch(() => 0);
+    if (status >= 200 && status < 300) sent++;
+  }
+  return sent;
 }
 
 const MEALS: [string, string][] = [["cafe", "café da manhã"], ["almoco", "almoço"], ["lanche", "lanche"], ["jantar", "jantar"]];
@@ -164,6 +207,12 @@ export async function runDaily(env: NotifyEnv) {
     }
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
+}
+
+function cleanSmart(value: unknown): Smart | null {
+  if (!value || typeof value !== "object") return null;
+  const v = value as Record<string, unknown>;
+  return { corrida: v.corrida === true, proteina: v.proteina === true, peso: v.peso === true, sono: v.sono === true };
 }
 
 /** Reminders from the app, checked and trimmed (10 of the person's plus the app's own, like the weekly summary). */
@@ -261,9 +310,12 @@ export async function pushRoute(path: string, request: Request, env: NotifyEnv, 
     const previous = await env.TOKENS.getWithMetadata<Meta>(key);
     const previousValue = previous.value ? (JSON.parse(previous.value) as Stored) : null;
     const custom = cleanCustom(body.custom);
+    const smart = cleanSmart(body.smart);
+    const num = (v: unknown, lo: number, hi: number) => (typeof v === "number" && v >= lo && v <= hi ? Math.round(v * 10) / 10 : undefined);
+    const context: SmartContext = { proteinTarget: num(body.proteinTarget, 20, 500), goalWeight: num(body.goalWeight, 30, 300) };
     // Keep "sent today" (daily and each custom one) so changing a time after it went out doesn't send it twice.
-    const meta: Meta = { daily: body.daily === true, time, tz, last: previous.metadata?.last ?? "", custom: custom.some((c) => c.on) };
-    const stored: Stored = { sub, refreshToken, custom, customLast: previousValue?.customLast ?? {} };
+    const meta: Meta = { daily: body.daily === true, time, tz, last: previous.metadata?.last ?? "", custom: custom.some((c) => c.on), smart: !!smart && Object.values(smart).some(Boolean) };
+    const stored: Stored = { sub, refreshToken, custom, customLast: previousValue?.customLast ?? {}, ...(smart ? { smart } : {}), context };
     await env.TOKENS.put(key, JSON.stringify(stored), { metadata: meta });
     return [{ id }, 200];
   }

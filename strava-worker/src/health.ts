@@ -7,6 +7,8 @@ import { readUserDocs, userIdToken, type NotifyEnv } from "./notify";
 
 export type HealthDay = {
   steps?: number; activeKcal?: number; restingHr?: number; vo2max?: number;
+  /** Last night's heart rate variability (SDNN, ms). */
+  hrv?: number;
   /** Walking + running distance of the day, in metres. */
   distanceM?: number;
   /** True when distanceM is steps × the band's walking stride rather than a measured distance. */
@@ -240,6 +242,25 @@ export function sleepReport(values: unknown[], starts: unknown[], ends: unknown[
 }
 
 /** Resting heart rate: the mean of the lowest tenth of the day's readings (at least five), as bands usually report it. */
+/**
+ * Last night's HRV (SDNN, ms): the mean of the samples that started between 18:00 yesterday and 12:00 today, when
+ * they come with their times; else the mean of every sample sent. Null without readings in 5–300 ms.
+ */
+export function hrvOf(values: unknown[], starts: unknown[], tz: string, today: string) {
+  const timed = starts.length === values.length;
+  const utcNoon = Date.parse(`${today}T12:00:00Z`);
+  const to = utcNoon - offsetMinutes(tz, new Date(utcNoon)) * 60000; // 12:00 local today
+  const from = to - 18 * 3600_000;
+  const ms = values.flatMap((v, i) => {
+    const n = parseNumber(v);
+    if (!(n >= 5 && n <= 300)) return [];
+    if (!timed) return [n];
+    const at = parseDate(starts[i], tz);
+    return at >= from && at < to ? [n] : [];
+  });
+  return ms.length ? Math.round(ms.reduce((s, n) => s + n, 0) / ms.length) : null;
+}
+
 export function restingHrOf(values: unknown[]) {
   const bpm = values.map(parseNumber).filter((n) => n >= 30 && n <= 220).sort((a, b) => a - b);
   if (bpm.length < 10) return null;
@@ -355,6 +376,8 @@ export async function ingestHealth(request: Request, env: NotifyEnv): Promise<Re
     day.distanceEst = true;
   }
   const sources = [...new Set([...(stepSamples?.sources ?? []), ...(kcalSamples?.sources ?? []), ...(distFromSteps ? distSamples!.sources : [])])];
+  const hrv = hrvOf(list(body.hrvValues), list(body.hrvStarts), tz, today);
+  if (hrv) day.hrv = hrv;
   const resting = restingHrOf(list(body.heartRates));
   if (resting) day.restingHr = resting;
   const vo2 = parseNumber(Array.isArray(body.vo2max) ? body.vo2max.at(-1) : body.vo2max);
@@ -394,6 +417,7 @@ export async function ingestHealth(request: Request, env: NotifyEnv): Promise<Re
     day.distanceM !== undefined && `${fmt(day.distanceM / 1000, 2)} km`,
     day.activeKcal !== undefined && `${fmt(day.activeKcal)} kcal ativas`,
     day.restingHr !== undefined && `repouso ${day.restingHr} bpm`,
+    day.hrv !== undefined && `HRV ${day.hrv} ms`,
     day.vo2max !== undefined && `VO2 máx ${fmt(day.vo2max, 1)}`,
   ].filter(Boolean);
   // Named so a doubled total (samples that came without their source) is easy to spot on the iPhone.

@@ -9,7 +9,11 @@
     "build:dev": "vite build --mode development",
     "preview": "vite preview",
     "lint": "eslint .",
-    "format": "prettier --write ."
+    "format": "prettier --write .",
+    "typecheck": "tsc -p . && tsc -p strava-worker",
+    "lint:ci": "eslint . --rule 'prettier/prettier: off'",
+    "test": "bun test",
+    "check": "bun run typecheck && bun run lint:ci && bun test"
   },
   "overrides": {
     "rolldown": "1.2.1"

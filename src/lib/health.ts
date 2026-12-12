@@ -9,6 +9,8 @@ import { useLocal } from "./store";
  */
 export type HealthDay = {
   steps?: number; activeKcal?: number; restingHr?: number; vo2max?: number;
+  /** Heart rate variability of last night (SDNN, ms), the mean of the samples Health has for it. */
+  hrv?: number;
   /** Walking + running distance of the day, in metres. */
   distanceM?: number;
   /** True when distanceM is steps × the band's walking stride rather than a measured distance (see dayDistanceM). */
@@ -56,16 +58,25 @@ export type Readiness = { level: "bom" | "normal" | "baixo"; title: string; deta
 /** At least this many earlier days with each measure before comparing today with the person's own normal. */
 export const READINESS_MIN_DAYS = 5;
 
+/** Last night's HRV against the person's own average of the earlier days, as a fraction (−0.2 = 20% below); null without enough data. */
+export function hrvChange(day: HealthDay, before: HealthDay[]) {
+  const values = before.map((d) => d.hrv).filter((n): n is number => n !== undefined);
+  if (day.hrv === undefined || values.length < READINESS_MIN_DAYS) return null;
+  const avg = values.reduce((s, n) => s + n, 0) / values.length;
+  return avg ? (day.hrv - avg) / avg : null;
+}
+
 /**
- * Today's sleep and resting heart rate against the person's own average of the previous 14 days: a resting rate
- * well above normal or a short night suggests a lighter session. Rules of thumb, not a diagnosis.
+ * Today's sleep, resting heart rate and HRV against the person's own average of the previous 14 days: a resting rate
+ * well above normal, an HRV well below it or a short night suggests a lighter session. Rules of thumb, not a diagnosis.
  */
 export function readiness(day: HealthDay, before: HealthDay[]): Readiness | null {
   const sleeps = before.map((d) => d.sleepMin).filter((n): n is number => n !== undefined);
   const hrs = before.map((d) => d.restingHr).filter((n): n is number => n !== undefined);
   const hasSleep = day.sleepMin !== undefined && sleeps.length >= READINESS_MIN_DAYS;
   const hasHr = day.restingHr !== undefined && hrs.length >= READINESS_MIN_DAYS;
-  if (!hasSleep && !hasHr) return null;
+  const hrv = hrvChange(day, before);
+  if (!hasSleep && !hasHr && hrv === null) return null;
   const avgSleep = hasSleep ? sleeps.reduce((s, n) => s + n, 0) / sleeps.length : 0;
   const avgHr = hasHr ? hrs.reduce((s, n) => s + n, 0) / hrs.length : 0;
   const sleepDiff = hasSleep ? day.sleepMin! - avgSleep : 0;
@@ -74,12 +85,13 @@ export function readiness(day: HealthDay, before: HealthDay[]): Readiness | null
   const reasons: string[] = [];
   if (hasSleep && (day.sleepMin! < 300 || sleepDiff <= -90)) reasons.push(`dormiu ${sleepLabel(day.sleepMin!)}${sleepDiff <= -30 ? `, ${sleepLabel(Math.round(-sleepDiff))} a menos que a sua média` : ""}`);
   if (hasHr && hrDiff >= 5) reasons.push(`batimento em repouso ${Math.round(hrDiff)} acima do seu normal`);
+  if (hrv !== null && hrv <= -0.15) reasons.push(`variabilidade cardíaca (HRV) ${Math.round(-hrv * 100)}% abaixo do seu normal`);
   if (reasons.length) {
     const text = reasons.join(" e ");
     return { level: "baixo", title: "Recuperação baixa", detail: `${text[0]!.toUpperCase()}${text.slice(1)}: considere um treino mais leve ou mais descanso entre as séries.` };
   }
-  if ((!hasHr || hrDiff <= 1) && (!hasSleep || (day.sleepMin! >= 390 && sleepDiff >= -30)))
-    return { level: "bom", title: "Recuperado", detail: "Sono e batimento dentro ou melhor que o seu normal: bom dia para puxar carga." };
+  if ((!hasHr || hrDiff <= 1) && (!hasSleep || (day.sleepMin! >= 390 && sleepDiff >= -30)) && (hrv === null || hrv >= -0.05))
+    return { level: "bom", title: "Recuperado", detail: `Sono${hrv !== null ? ", batimento e HRV" : " e batimento"} dentro ou melhor que o seu normal: bom dia para puxar carga.` };
   return { level: "normal", title: "Recuperação normal", detail: "Nada fora do comum: siga o plano do dia." };
 }
 
@@ -156,12 +168,12 @@ export function runHealthShortcut(): Promise<void> {
   });
 }
 
-export type ReadinessScore = { score: number; band: "pronto" | "leve" | "recuperar"; sleep: number | null; hrDiff: number | null; run: number };
+export type ReadinessScore = { score: number; band: "pronto" | "leve" | "recuperar"; sleep: number | null; hrDiff: number | null; hrv: number | null; run: number };
 
 /**
  * Hoje: the readiness above as a 0–100 figure. Sleep gives up to 40 points (8 h = full), the resting heart rate up
- * to 40 (minus 5 per beat above the person's 14-day normal) and the training load up to 20 (minus 4 per training
- * day in a row past the second). Parts without data are left out and the rest is scaled to 100. The figure follows
+ * to 40 (minus 5 per beat above the person's 14-day normal), the HRV up to 30 (full at the person's normal or above,
+ * minus 1.5 per % below it) and the training load up to 20 (minus 4 per training day in a row past the second). Parts without data are left out and the rest is scaled to 100. The figure follows
  * the reading it comes from: a "baixo" day stays under 60 and a "bom" day at 70 or more.
  */
 export function readinessScore(day: HealthDay, before: HealthDay[], ready: Readiness, run: number): ReadinessScore {
@@ -172,12 +184,14 @@ export function readinessScore(day: HealthDay, before: HealthDay[], ready: Readi
   let max = 0;
   if (day.sleepMin !== undefined) { points += Math.min(1, day.sleepMin / 480) * 40; max += 40; }
   if (hrDiff !== null) { points += 40 - Math.min(8, Math.max(0, hrDiff)) * 5; max += 40; }
+  const hrv = hrvChange(day, before);
+  if (hrv !== null) { points += 30 - Math.min(20, Math.max(0, -hrv * 100)) * 1.5; max += 30; }
   points += 20 - Math.min(4, Math.max(0, run - 1)) * 4;
   max += 20;
   let score = Math.round((points / max) * 100);
   if (ready.level === "baixo") score = Math.min(score, 59);
   if (ready.level === "bom") score = Math.max(score, 70);
-  return { score, band: score >= 70 ? "pronto" : score >= 50 ? "leve" : "recuperar", sleep: day.sleepMin ?? null, hrDiff, run };
+  return { score, band: score >= 70 ? "pronto" : score >= 50 ? "leve" : "recuperar", sleep: day.sleepMin ?? null, hrDiff, hrv, run };
 }
 
 /**

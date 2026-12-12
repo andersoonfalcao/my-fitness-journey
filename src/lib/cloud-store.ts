@@ -1,6 +1,7 @@
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, writeBatch } from "firebase/firestore";
 import { toast } from "sonner";
 import { db } from "./firebase";
+import { reportError } from "./error-report";
 
 // Each key of the old localStorage store is one Firestore document: users/{uid}/data/{key} = { json }.
 // Values are stored as a JSON string so any shape (nested arrays, undefined fields) round-trips unchanged.
@@ -61,6 +62,7 @@ let lastSaveError = 0;
  */
 function reportSaveError(error: unknown) {
   console.error("forma: falha ao salvar", error);
+  reportError(error, "salvar");
   if (Date.now() - lastSaveError < 10_000) return;
   lastSaveError = Date.now();
   toast.error("Não foi possível salvar na nuvem", { description: "O último registro pode não ter sido guardado. Recarregue o app e confira." });
@@ -151,4 +153,32 @@ export async function readCloudOnce<T>(uid: string, key: string, fallback: T): P
 export function resetCloudCache() {
   entries.forEach((e) => e.stop?.());
   entries.clear();
+}
+
+/**
+ * Writes many documents and waits for them (restoring a backup): batches of up to 400 documents and about 4 MB,
+ * under Firestore's limits for one commit. The open screens see the new values at once.
+ */
+export async function restoreCloud(uid: string, values: [key: string, value: unknown][], onProgress?: (done: number) => void) {
+  let batch = writeBatch(db());
+  let count = 0, bytes = 0, done = 0;
+  const commit = async () => {
+    if (!count) return;
+    await batch.commit();
+    done += count;
+    onProgress?.(done);
+    batch = writeBatch(db());
+    count = 0;
+    bytes = 0;
+  };
+  for (const [key, value] of values) {
+    const data = serialize(key, value);
+    const size = JSON.stringify(value ?? null).length;
+    if (count >= 400 || (count && bytes + size > 4_000_000)) await commit();
+    batch.set(ref(uid, key), data);
+    setCache(uid, key, value);
+    count++;
+    bytes += size;
+  }
+  await commit();
 }
