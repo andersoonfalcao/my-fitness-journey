@@ -1,6 +1,7 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Beef, CalendarRange, Camera, Droplet, Dumbbell, Flame, LineChart as LineIcon, Scale, Wheat } from "lucide-react";
+import { AchievementsGrid, JourneyCard } from "@/components/Achievements";
 import { ListGroup, ListRow, PageHeader, Section } from "@/components/ui/page";
 import { CoachMission } from "@/components/DayJourney";
 import { Area, ComposedChart, Line, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from "recharts";
@@ -38,6 +39,10 @@ function ProgressPage() {
   return (
     <div className="space-y-5">
       <PageHeader context={`Últimas ${WEEKS} semanas`} title="Evolução" />
+      <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+        <Section label="Seu nível"><JourneyCard profile={profile} /></Section>
+        <Section label="Conquistas"><AchievementsGrid profile={profile} /></Section>
+      </div>
       <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
         <div className="space-y-5">
           <WeightMission profile={profile} />
