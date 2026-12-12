@@ -4,8 +4,11 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { fmtKg, KEYS, roundKg, targets, today, useLocal, type Focus, type Level, type Profile, type WeightEntry } from "@/lib/store";
 import { generatePlan, type Plan } from "@/lib/plan";
-import { Activity, ArrowRight, CalendarDays, Clock, Dumbbell, Eye, Pencil, RefreshCw, Settings, Target, TrendingDown, TrendingUp, type LucideIcon } from "lucide-react";
-import { useAuth } from "@/lib/auth";
+import { Activity, Beef, Bell, CalendarDays, Clock, Droplet, Dumbbell, Flame, Link2, LogOut, Moon, Pencil, RefreshCw, Settings, Target, TrendingDown, TrendingUp, Wheat } from "lucide-react";
+import { ListGroup, ListRow, PageHeader, Section } from "@/components/ui/page";
+import { CoachMission } from "@/components/DayJourney";
+import { useThemePreference } from "@/lib/theme";
+import { logout, useAuth } from "@/lib/auth";
 import { MethodPicker } from "@/components/MethodPicker";
 import { CalibrationCard } from "@/components/CalibrationCard";
 import { AchievementsGrid, JourneyCard } from "@/components/Achievements";
@@ -113,25 +116,13 @@ function PerfilPage() {
   );
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="text-sm font-bold uppercase tracking-widest text-accent">{showForm ? "Questionário" : "Perfil"}</p>
-          <h1 className="mt-1 text-4xl font-extrabold">{showForm ? "Seu objetivo" : "Seu perfil"}</h1>
-          {showForm && <p className="mt-2 max-w-xl text-muted-foreground">Usamos a fórmula Mifflin-St Jeor para calorias e um método de divisão de treino adequado aos seus dias disponíveis.</p>}
+    <div className="space-y-5">
+      {showForm ? (
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <PageHeader context="Questionário" title="Seu objetivo" />
+          <p className="max-w-xl text-muted-foreground">Usamos a fórmula Mifflin-St Jeor para calorias e um método de divisão de treino adequado aos seus dias disponíveis.</p>
         </div>
-        {saved && (
-          <div className="inline-flex rounded-full border border-border bg-card p-1" role="tablist" aria-label="Modo do perfil">
-            {([[false, "Visualizar", Eye], [true, "Editar", Pencil]] as const).map(([mode, label, Icon]) => (
-              <button key={label} type="button" role="tab" aria-selected={editing === mode}
-                onClick={() => (mode ? setEditing(true) : view())}
-                className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold ${editing === mode ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-                <Icon className="h-4 w-4" />{label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      ) : saved && <PageHeader context="Perfil" title={saved.name || "Seu perfil"} />}
 
       {!showForm && saved ? <>
         {latest && Math.abs(latest.kg - saved.weight) >= 0.5 && (
@@ -142,7 +133,7 @@ function PerfilPage() {
             <button type="button" onClick={updateGoalsWeight} className="min-h-11 shrink-0 self-start rounded-full bg-accent px-4 py-2 text-sm font-bold text-accent-foreground">Atualizar metas</button>
           </section>
         )}
-        <ProfileSummary p={saved} current={latest?.kg ?? saved.weight} start={sortedWeights[0]} />
+        <ProfileSummary p={saved} current={latest?.kg ?? saved.weight} start={sortedWeights[0]} onEdit={() => setEditing(true)} />
         <CalibrationCard profile={saved} />
       </> : <>
 
@@ -229,48 +220,48 @@ function PerfilPage() {
       </section>
       </>}
 
-      <section className="rounded-2xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_70%)] p-6 shadow-sm">
-        <h2 className="text-xl font-bold">Suas metas diárias</h2>
-        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {[["Calorias", t.kcal.toLocaleString("pt-BR"), "kcal"], ["Proteína", `${t.protein}`, "g"], ["Carboidratos", `${t.carbs}`, "g"], ["Gorduras", `${t.fat}`, "g"]].map(([a, b, c]) => (
-            <div key={a}><div className="text-sm opacity-75">{a}</div><div className="font-display text-3xl font-extrabold">{b}<span className="ml-1 text-base opacity-75">{c}</span></div></div>
-          ))}
-        </div>
-        <p className="mt-3 text-sm opacity-75">{(showForm ? p : saved).calibratedTdee ? "Gasto medido" : "Gasto estimado"}: {t.tdee.toLocaleString("pt-BR")} kcal/dia. Como calculamos: {t.notes.join(" · ")}.</p>
+      <Section label="Metas diárias">
+        <ListGroup>
+          <ListRow icon={Flame} tone="orange" label="Calorias" value={`${t.kcal.toLocaleString("pt-BR")} kcal`} />
+          <ListRow icon={Beef} tone="violet" label="Proteína" value={`${t.protein} g`} />
+          <ListRow icon={Wheat} tone="blue" label="Carboidratos" value={`${t.carbs} g`} />
+          <ListRow icon={Droplet} tone="pink" label="Gorduras" value={`${t.fat} g`} />
+        </ListGroup>
+        <details className="mt-2 px-1 text-sm text-muted-foreground">
+          <summary className="min-h-9 cursor-pointer py-1.5 font-semibold">Como calculamos</summary>
+          <p>{(showForm ? p : saved)!.calibratedTdee ? "Gasto medido" : "Gasto estimado"}: {t.tdee.toLocaleString("pt-BR")} kcal/dia. {t.notes.join(" · ")}.</p>
+        </details>
         {!showForm && saved?.macroTargets && (
-          <Button type="button" variant="secondary" className="mt-3 rounded-full" onClick={() => {
+          <Button type="button" variant="secondary" className="mt-2" onClick={() => {
             setProfile({ ...saved, macroTargets: undefined });
             toast.success("Metas voltaram a ser calculadas pelo app");
           }}>Usar as metas calculadas pelo app</Button>
         )}
-      </section>
+      </Section>
 
       {!showForm && saved && <WeekSplit profile={saved} onChange={(weekendExtra) => {
         setProfile({ ...saved, weekendExtra: weekendExtra || undefined });
         toast.success(weekendExtra ? `Fim de semana com +${weekendExtra} kcal por dia` : "Mesma meta todos os dias");
       }} />}
 
-      {!showForm && saved && <JourneyCard profile={saved} />}
-      {!showForm && saved && <AchievementsGrid profile={saved} />}
-      {!showForm && (
-        <Link to="/configuracoes" className="flex min-h-14 items-center gap-3 rounded-2xl surface-card px-4 font-semibold">
-          <Settings className="h-5 w-5 text-muted-foreground" aria-hidden /><span className="flex-1">Configurações</span><span className="hidden text-sm font-normal text-muted-foreground sm:inline">tema, avisos, conexões</span><ArrowRight className="h-4 w-4 text-muted-foreground" aria-hidden />
-        </Link>
-      )}
+      {!showForm && saved && <Section label="Sua jornada"><JourneyCard profile={saved} /></Section>}
+      {!showForm && saved && <Section label="Conquistas"><AchievementsGrid profile={saved} /></Section>}
+      {!showForm && <Settings2 />}
 
       {showForm && (
         <div className="flex flex-col gap-3 sm:flex-row">
-          <button onClick={save} className="w-full rounded-full bg-accent py-4 font-display text-lg font-bold text-accent-foreground">
+          <Button type="button" size="lg" onClick={save} className="h-14 w-full text-lg">
             {!plan ? "Salvar e gerar meu plano de treino" : trainingChanged ? "Salvar e ver opções de treino" : "Salvar"}
-          </button>
+          </Button>
           {saved && (
-            <button type="button" onClick={view} className="rounded-full border border-input px-8 py-4 font-semibold sm:shrink-0">
+            <Button type="button" size="lg" variant="outline" onClick={view} className="h-14 px-8 sm:shrink-0">
               Cancelar
-            </button>
+            </Button>
           )}
         </div>
       )}
       {!showForm && plan && (
+        <Section label="Plano de treino">
         <section className="rounded-2xl surface-card p-5">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             <Dumbbell className="h-4 w-4 shrink-0 text-accent" aria-hidden />Plano atual
@@ -291,81 +282,87 @@ function PerfilPage() {
             <summary className="cursor-pointer font-semibold">Sobre o método</summary>
             <p className="mt-2 text-muted-foreground">{plan.summary}</p>
           </details>
-          <button type="button" onClick={() => setRegen(true)}
-            className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary py-3 font-bold text-primary-foreground">
-            <RefreshCw className="h-4 w-4" />Novo treino
-          </button>
+          <Button type="button" size="lg" onClick={() => setRegen(true)} className="mt-4 w-full">
+            <RefreshCw />Novo treino
+          </Button>
           <p className="mt-2 text-center text-xs text-muted-foreground">Escolha ou descreva um novo objetivo e compare variações. O treino atual só muda quando você aprovar.</p>
         </section>
+        </Section>
       )}
       <RegenerateDialog open={regen} onOpenChange={setRegen} onDone={() => nav({ to: "/treinos" })} />
     </div>
   );
 }
 
-/** One weight of the profile summary: label, big number with a smaller "kg", optional line below. */
-function WeightFigure({ label, value, sub, className = "" }: { label: string; value: number | undefined; sub?: string | undefined; className?: string }) {
+/** View mode: who, the weights from start to goal, the coach's reading of the goal, and the training answers. */
+function ProfileSummary({ p, current, start, onEdit }: { p: Profile; current: number; start: WeightEntry | undefined; onEdit: () => void }) {
+  const focus = FOCUS.find((f) => f.v === p.focus);
+  const level = LEVELS.find((l) => l.v === p.level)?.t.replace(/ \(.*\)$/, "") ?? "—";
+  const startKg = start?.kg ?? p.weight;
+  const total = Math.abs(startKg - p.goalWeight);
+  const done = total > 0 ? Math.min(1, Math.max(0, (startKg - current) / (startKg - p.goalWeight))) : 1;
+  const left = roundKg(Math.abs(p.goalWeight - current));
+  const change = roundKg(current - startKg);
+  const short = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+  const mission = p.focus === "perder" ? `Seu foco é perder gordura: déficit calórico com ${p.days} treinos de ${p.minutes} minutos por semana para manter o músculo.`
+    : p.focus === "massa" ? `Seu foco é ganhar massa: um pouco acima do gasto, proteína alta e ${p.days} treinos de ${p.minutes} minutos por semana.`
+    : p.focus === "forca" ? `Seu foco é força: cargas progressivas em ${p.days} treinos de ${p.minutes} minutos por semana.`
+    : `Seu foco é condicionamento: ${p.days} treinos de ${p.minutes} minutos por semana com cardio no meio.`;
   return (
-    <div className={`shrink-0 text-center ${className}`}>
-      <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{label}</div>
-      <div className="whitespace-nowrap font-display text-2xl font-extrabold tracking-tight sm:text-3xl">
-        {value !== undefined ? <>{fmtKg(value)}<span className="text-base sm:text-xl"> kg</span></> : "—"}
-      </div>
-      {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
+    <div className="space-y-5">
+      <section className="flex items-center gap-4 rounded-2xl surface-card p-4">
+        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-coach font-display text-2xl font-bold uppercase text-on-coach dark:bg-brand dark:text-on-brand">{(p.name || "?").charAt(0)}</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-display text-lg font-bold leading-tight">{p.name || "Você"}</p>
+          <p className="text-sm text-muted-foreground">{p.sex === "m" ? "Masculino" : "Feminino"} · {p.age} anos · {p.height} cm</p>
+        </div>
+        <Button type="button" variant="outline" size="sm" onClick={onEdit}><Pencil />Editar</Button>
+      </section>
+
+      <section className="rounded-2xl surface-card p-4">
+        <dl className="grid grid-cols-3 text-center">
+          {([["Início", startKg, start ? short(start.date) : "no perfil"], ["Atual", current, change === 0 ? "sem mudança" : `${change > 0 ? "+" : "−"}${fmtKg(Math.abs(change))} kg`], ["Meta", p.goalWeight, left < 0.1 ? "atingida" : `faltam ${fmtKg(left)}`]] as const).map(([label, kg, sub]) => (
+            <div key={label}>
+              <dt className="text-sm text-muted-foreground">{label}</dt>
+              <dd className="type-number text-2xl leading-tight sm:text-3xl">{fmtKg(kg)}</dd>
+              <dd className="text-sm text-muted-foreground">{sub}</dd>
+            </div>
+          ))}
+        </dl>
+        <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted" role="img" aria-label={`${Math.round(done * 100)}% do caminho até a meta`}>
+          <div className="h-full rounded-full bg-foreground" style={{ width: `${done * 100}%` }} />
+        </div>
+      </section>
+
+      <CoachMission text={mission} action={{ label: "Mudar objetivo", onClick: onEdit }} />
+
+      <Section label="Treino">
+        <ListGroup>
+          <ListRow icon={Target} tone="orange" label="Foco" value={focus?.t ?? "—"} onClick={onEdit} />
+          <ListRow icon={CalendarDays} tone="blue" label="Frequência" value={`${p.days}× por semana`} onClick={onEdit} />
+          <ListRow icon={Clock} tone="violet" label="Duração" value={`${p.minutes} min`} onClick={onEdit} />
+          <ListRow icon={Dumbbell} tone="green" label="Experiência" value={level} onClick={onEdit} />
+          <ListRow icon={Activity} tone="teal" label="Atividade" value={ACT.find((a) => a.v === p.activity)?.t.replace(/ \(.*\)$/, "") ?? "—"} onClick={onEdit} />
+        </ListGroup>
+      </Section>
     </div>
   );
 }
 
-/** Read-only view of the saved answers; editing happens only after tapping Editar. */
-function ProfileSummary({ p, current, start }: { p: Profile; current: number; start: WeightEntry | undefined }) {
-  const focus = FOCUS.find((f) => f.v === p.focus);
-  const kg = (n: number) => `${fmtKg(n)} kg`;
-  const diff = roundKg(p.goalWeight - current);
-  const about = [p.sex === "m" ? "Masculino" : "Feminino", `${p.age} anos`, `${p.height} cm`];
-  const cards: { icon: LucideIcon; label: string; value: string; sub?: string | undefined }[] = [
-    { icon: Target, label: "Foco", value: focus?.t ?? "—", sub: focus?.d },
-    { icon: CalendarDays, label: "Frequência", value: `${p.days}×`, sub: "por semana" },
-    { icon: Clock, label: "Duração", value: `${p.minutes} min`, sub: "por treino" },
-    { icon: Dumbbell, label: "Experiência", value: LEVELS.find((l) => l.v === p.level)?.t.replace(/ \(.*\)$/, "") ?? "—" },
-    { icon: Activity, label: "Atividade", value: ACT.find((a) => a.v === p.activity)?.t ?? "—", sub: "no dia a dia" },
-  ];
+/** Ajustes: theme, notifications, connections and the full Configurações, plus signing out. */
+function Settings2() {
+  const [pref, setPref] = useThemePreference();
+  const next = { system: "light", light: "dark", dark: "system" } as const;
   return (
-    <div className="space-y-4">
-      <section className="rounded-2xl surface-card p-6">
-        {/* Phone: start on its own line, then current → what is left → goal. Wider screens: one line. */}
-        <div className="flex flex-wrap items-start justify-center gap-y-4 sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1fr)] sm:gap-6">
-          <WeightFigure label="Início" value={start?.kg} sub={start ? new Date(`${start.date}T12:00:00`).toLocaleDateString("pt-BR") : undefined} className="w-full sm:w-auto" />
-          <div className="flex w-full min-w-0 items-start justify-center gap-2 sm:contents">
-            <WeightFigure label="Peso atual" value={current} />
-            <div className="flex min-w-[5.5rem] flex-1 flex-col items-center gap-1 pt-5">
-              <span className={`rounded-full px-2.5 py-1 text-center text-xs font-bold leading-tight sm:text-sm ${diff === 0 ? "bg-success/10 text-success-text" : "bg-brand-soft text-accent"}`}>
-                {diff === 0 ? "Na meta" : <>{diff > 0 ? "Ganhar" : "Perder"} <span className="whitespace-nowrap">{kg(Math.abs(diff))}</span></>}
-              </span>
-              <span className={`flex w-full items-center ${diff === 0 ? "text-success-text" : "text-accent"}`} aria-hidden>
-                <span className="h-px flex-1 bg-current opacity-50" />
-                <ArrowRight className="-ml-1 h-4 w-4" />
-              </span>
-            </div>
-            <WeightFigure label="Meta" value={p.goalWeight} className="text-success-text" />
-          </div>
-        </div>
-        <div className="mt-5 flex flex-wrap justify-center gap-2 border-t border-border pt-4">
-          {about.map((a) => <span key={a} className="rounded-full bg-muted px-3 py-1 text-sm font-semibold">{a}</span>)}
-        </div>
-      </section>
-
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        {cards.map(({ icon: Icon, label, value, sub }) => (
-          <div key={label} className={`rounded-2xl border border-border bg-card p-4 ${label === "Foco" ? "col-span-2" : ""}`}>
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              <Icon className="h-4 w-4 shrink-0 text-accent" aria-hidden />{label}
-            </div>
-            <div className="mt-2 text-balance font-display text-base font-bold leading-tight sm:text-lg">{value}</div>
-            {sub && <div className="mt-1 text-xs text-muted-foreground">{sub}</div>}
-          </div>
-        ))}
-      </div>
-    </div>
+    <Section label="Ajustes" id="ajustes">
+      <ListGroup>
+        <ListRow icon={Moon} tone="grey" label="Tema" value={{ system: "Automático", light: "Claro", dark: "Escuro" }[pref]} onClick={() => setPref(next[pref])} />
+        <ListRow icon={Bell} tone="orange" label="Notificações e lembretes" link={{ to: "/configuracoes", hash: "notificacoes" }} />
+        <ListRow icon={Link2} tone="strava" label="Strava, Spotify e Saúde" link={{ to: "/configuracoes", hash: "conexoes" }} />
+        <ListRow icon={Settings} tone="blue" label="Todas as configurações" link={{ to: "/configuracoes" }} />
+        <ListRow icon={LogOut} tone="grey" label="Sair" onClick={() => { if (confirm("Sair da sua conta neste aparelho?")) void logout(); }} />
+      </ListGroup>
+    </Section>
   );
 }
 
@@ -380,7 +377,7 @@ function WeekSplit({ profile, onChange }: { profile: Profile; onChange: (extra: 
   const base = targets(profile).weekKcal;
   return (
     <section className="rounded-2xl surface-card p-5">
-      <h2 className="text-lg font-bold">Calorias na semana</h2>
+      <h2 className="font-display text-lg font-bold">Calorias na semana</h2>
       <p className="mt-1 text-sm text-muted-foreground">Coma um pouco menos de segunda a sexta para ter mais no sábado e no domingo. O total da semana não muda.</p>
       <p className="mt-3 text-sm font-bold">Calorias a mais no sábado e no domingo</p>
       <div className="mt-1 grid grid-cols-4 gap-2" role="radiogroup" aria-label="Calorias a mais no sábado e no domingo">

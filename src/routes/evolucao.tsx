@@ -1,14 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useState } from "react";
-import { CalendarRange, Camera, ChevronRight, Dumbbell, Flame, LineChart as LineIcon, Scale } from "lucide-react";
+import { Beef, CalendarRange, Camera, Droplet, Dumbbell, Flame, LineChart as LineIcon, Scale, Wheat } from "lucide-react";
+import { ListGroup, ListRow, PageHeader, Section } from "@/components/ui/page";
+import { CoachMission } from "@/components/DayJourney";
 import { Area, ComposedChart, Line, ReferenceLine, ResponsiveContainer, XAxis, YAxis } from "recharts";
 import { ScreenSkeleton } from "@/components/ui/skeleton";
-import { Card, Eyebrow } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { NeedProfile } from "@/components/AppShell";
-import { StreakBadge, useWeekStreak } from "@/components/TrainingInsights";
-import { WeightPace } from "@/components/WeightInsights";
-import { daysKey, fmtKg, foodsKey, KEYS, today, useHistory, useLocal, type DayRecord, type FoodEntry, type Profile, type WeightEntry } from "@/lib/store";
+import { useWeekStreak } from "@/components/TrainingInsights";
+import { useWeightReading, WeightPace } from "@/components/WeightInsights";
+import { daysKey, fmtKg, foodsKey, KEYS, targets, today, useHistory, useLocal, type DayRecord, type FoodEntry, type Profile, type WeightEntry } from "@/lib/store";
 import { addDays, weightTrend } from "@/lib/insights";
 import { useTrainedDays } from "@/lib/trained";
 import { strengthHistory } from "@/lib/workout-stats";
@@ -27,39 +29,54 @@ export const Route = createFileRoute("/evolucao")({
 const WEEKS = 12;
 const monthOf = (date: string) => date.slice(0, 7);
 
-/** Progress in one place: how steady the last 12 weeks were, the weight and the strength per exercise. */
+/** Progress in one place: the coach's reading, the weight, how steady the last 12 weeks were, goals and strength. */
 function ProgressPage() {
   const [profile, , ready] = useLocal<Profile | null>(KEYS.profile, null);
   if (!ready) return <ScreenSkeleton />;
   if (!profile) return <NeedProfile />;
+  const t = targets(profile, today());
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <Eyebrow tone="muted">Últimas {WEEKS} semanas</Eyebrow>
-          <h1 className="type-h1 mt-1">Evolução</h1>
+      <PageHeader context={`Últimas ${WEEKS} semanas`} title="Evolução" />
+      <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+        <div className="space-y-5">
+          <WeightMission profile={profile} />
+          <WeightCard profile={profile} />
+          <Section label="Constância"><ConstancyMap planned={profile.days} /></Section>
         </div>
-        <StreakBadge planned={profile.days} />
-      </header>
-      <ConstancyMap planned={profile.days} />
-      <WeightCard profile={profile} />
-      <StrengthCard />
-      <nav aria-label="Mais sobre a sua evolução" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {([
-          ["/fotos", Camera, "Fotos de progresso", "Antes e depois, lado a lado"],
-          ["/semana", CalendarRange, "Resumo da semana", "Números e comentário da IA"],
-          ["/mes", LineIcon, "Retrospectiva do mês", "O mês comparado com o anterior"],
-          ["/corpo", Scale, "Corpo", "Pesagens, IMC e bioimpedância"],
-        ] as const).map(([to, Icon, title, sub]) => (
-          <Link key={to} to={to} search={to === "/corpo" ? { aba: "evolucao" } : {}} className="pressable flex min-h-16 items-center gap-3 rounded-2xl surface-card px-4 py-3 hover:border-line-strong">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-brand-soft text-accent"><Icon className="h-5 w-5" aria-hidden /></span>
-            <span className="min-w-0 flex-1"><span className="block font-semibold">{title}</span><span className="block truncate text-xs text-muted-foreground">{sub}</span></span>
-            <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-          </Link>
-        ))}
-      </nav>
+        <div className="space-y-5">
+          <Section label="Metas diárias">
+            <ListGroup>
+              <ListRow icon={Flame} tone="orange" label="Calorias" value={`${t.kcal.toLocaleString("pt-BR")} kcal`} link={{ to: "/perfil" }} />
+              <ListRow icon={Beef} tone="violet" label="Proteína" value={`${t.protein} g`} link={{ to: "/perfil" }} />
+              <ListRow icon={Wheat} tone="blue" label="Carboidratos" value={`${t.carbs} g`} link={{ to: "/perfil" }} />
+              <ListRow icon={Droplet} tone="pink" label="Gorduras" value={`${t.fat} g`} link={{ to: "/perfil" }} />
+            </ListGroup>
+          </Section>
+          <Section label="Força"><StrengthCard /></Section>
+          <Section label="Mais sobre a sua evolução">
+            <ListGroup>
+              <ListRow icon={Camera} tone="teal" label="Fotos de progresso" sub="Antes e depois, lado a lado" link={{ to: "/fotos" }} />
+              <ListRow icon={CalendarRange} tone="blue" label="Resumo da semana" sub="Números e comentário da IA" link={{ to: "/semana" }} />
+              <ListRow icon={LineIcon} tone="violet" label="Retrospectiva do mês" sub="O mês comparado com o anterior" link={{ to: "/mes" }} />
+              <ListRow icon={Scale} tone="green" label="Corpo" sub="Pesagens, medidas e bioimpedância" link={{ to: "/corpo" }} />
+            </ListGroup>
+          </Section>
+        </div>
+      </div>
     </div>
   );
+}
+
+/** The coach reads the weight: pace and when the goal arrives, or what is missing to know. */
+function WeightMission({ profile }: { profile: Profile }) {
+  const { reading } = useWeightReading(profile);
+  const date = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString("pt-BR", { day: "numeric", month: "long" });
+  const text = reading.goalReached ? `Meta de ${fmtKg(profile.goalWeight)} kg atingida. Hora de decidir: manter o peso ou buscar uma nova meta.`
+    : reading.rate === null ? "Com três pesagens em pelo menos uma semana eu calculo seu ritmo e a data da meta. Pese-se pela manhã, em jejum."
+    : Math.abs(reading.rate) < 0.05 ? "Seu peso está estável nas últimas três semanas. Se a meta é mudar, vale revisar as calorias."
+    : `Você está ${reading.rate < 0 ? "perdendo" : "ganhando"} ${fmtKg(Math.abs(reading.rate))} kg por semana.${reading.eta ? ` Nesse ritmo, chega a ${fmtKg(profile.goalWeight)} kg por volta de ${date(reading.eta)}.` : ""}`;
+  return <CoachMission text={text} action={reading.rate === null ? { label: "Registrar peso", to: "/corpo", hash: "pesagem" } : { label: "Ver pesagens", to: "/corpo", hash: "evolucao" }} />;
 }
 
 /**
@@ -98,11 +115,8 @@ function ConstancyMap({ planned }: { planned: number }) {
 
   return (
     <Card>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="type-h3">Constância</h2>
-        {streak >= 1 && <span className="inline-flex items-center gap-1 text-sm font-semibold text-warning-text"><Flame className="h-4 w-4 fill-warning text-warning" aria-hidden />{streak} {streak === 1 ? "semana" : "semanas"} no plano</span>}
-      </div>
-      <div className="mt-4 grid grid-cols-[auto_1fr] gap-2">
+      {streak >= 1 && <p className="mb-3 inline-flex items-center gap-1 text-sm font-semibold text-warning-text"><Flame className="h-4 w-4 fill-warning text-warning" aria-hidden />{streak} {streak === 1 ? "semana" : "semanas"} seguidas no plano</p>}
+      <div className="grid grid-cols-[auto_1fr] gap-2">
         <div className="grid grid-rows-7 gap-1 text-xs text-muted-foreground" aria-hidden>
           {["S", "T", "Q", "Q", "S", "S", "D"].map((d, i) => <span key={i} className="flex items-center leading-none">{i % 2 === 0 ? d : ""}</span>)}
         </div>
@@ -141,7 +155,8 @@ function WeightCard({ profile }: { profile: Profile }) {
   return (
     <Card>
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="type-h3">Peso</h2>
+        <h2 className="sr-only">Peso</h2>
+        {points.length >= 2 && <span className="type-number text-4xl leading-none">{fmtKg(last!.kg)}<span className="text-base font-semibold text-muted-foreground"> kg</span></span>}
         {first && last && first !== last && (
           <span className={`text-sm font-semibold tabular-nums ${Math.sign(change) === Math.sign(profile.goalWeight - first.kg) ? "text-success-text" : "text-muted-foreground"}`}>
             {change > 0 ? "+" : "−"}{fmtKg(Math.abs(change))} kg
@@ -152,7 +167,6 @@ function WeightCard({ profile }: { profile: Profile }) {
         <EmptyState compact icon={Scale} title="A curva aparece com duas pesagens">Pese-se pela manhã, em jejum, e registre em Corpo.</EmptyState>
       ) : (
         <>
-          <div className="type-number mt-1 text-4xl">{fmtKg(last!.kg)}<span className="text-base font-semibold text-muted-foreground"> kg · meta {fmtKg(profile.goalWeight)}</span></div>
           <div className="mt-3 h-40" aria-hidden>
             <ResponsiveContainer width="100%" height="100%">
               <ComposedChart data={points} margin={{ top: 8, right: 4, left: 4, bottom: 0 }}>
@@ -170,7 +184,7 @@ function WeightCard({ profile }: { profile: Profile }) {
               </ComposedChart>
             </ResponsiveContainer>
           </div>
-          <p className="mb-4 text-xs text-muted-foreground">Média de 7 dias · linha tracejada = meta</p>
+          <p className="mb-4 text-xs text-muted-foreground">Média de 7 dias · tracejado = meta de {fmtKg(profile.goalWeight)} kg</p>
           <WeightPace profile={profile} />
         </>
       )}
@@ -189,18 +203,20 @@ function StrengthCard() {
   const [picked, setPicked] = useState<string | null>(null);
   const exId = picked ?? options[0]?.[0] ?? null;
   if (!exId) {
-    return <Card><h2 className="type-h3">Força</h2><EmptyState compact icon={Dumbbell} title="Seu primeiro recorde está a um treino">Registre a carga das séries no treino e a evolução de cada exercício aparece aqui.</EmptyState></Card>;
+    return <Card><EmptyState compact icon={Dumbbell} title="Seu primeiro recorde está a um treino">Registre a carga das séries no treino e a evolução de cada exercício aparece aqui.</EmptyState></Card>;
   }
   const points = strengthHistory(history, exId).slice(-10);
+  if (!points.length) {
+    return <Card><EmptyState compact icon={Dumbbell} title="Seu primeiro recorde está a um treino">Registre a carga das séries no treino e a evolução de cada exercício aparece aqui.</EmptyState></Card>;
+  }
   const top = Math.max(...points.map((p) => p.kg));
   const gain = points.length > 1 ? points.at(-1)!.kg - points[0]!.kg : 0;
   return (
     <Card>
-      <div className="flex items-baseline justify-between gap-3">
-        <h2 className="type-h3">Força</h2>
-        <Link to="/treinos" search={{ aba: "historico" }} className="text-sm font-semibold text-accent">Histórico</Link>
+      <div className="flex justify-end">
+        <Link to="/treinos" search={{ aba: "historico" }} className="text-sm font-semibold underline underline-offset-4">Histórico</Link>
       </div>
-      <label className="mt-3 block">
+      <label className="mt-1 block">
         <span className="sr-only">Exercício</span>
         <select value={exId} onChange={(e) => setPicked(e.target.value)}
           className="h-11 w-full rounded-xl border border-input bg-card px-3 text-base font-semibold md:text-sm">

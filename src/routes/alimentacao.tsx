@@ -5,11 +5,11 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ScreenSkeleton } from "@/components/ui/skeleton";
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { CalendarClock, Camera, Check, Plus, Utensils, ChefHat, ChevronDown, Pencil, Search, Sparkles, Star, Trash2, Loader2, ScanBarcode } from "lucide-react";
+import { CalendarClock, CalendarDays, Camera, Check, Plus, Utensils, ChefHat, ChevronDown, Pencil, Search, Sparkles, Star, Trash2, Loader2, ScanBarcode } from "lucide-react";
 import { QuickMeals } from "@/components/QuickMeals";
 import { asItem, FAV_MEALS_KEY, frequentFoods, type FavItem, type FavMeal } from "@/lib/quick-foods";
 import { toast } from "sonner";
-import { foodsKey, KEYS, mealNow, plannedKey, searchDay, searchMeal, targets, today, uid, useLocal, type FoodEntry, type MealType, type Profile } from "@/lib/store";
+import { foodsKey, KEYS, mealNow, mealSlot, plannedKey, searchDay, searchMeal, targets, today, uid, useLocal, type FoodEntry, type MealType, type Profile } from "@/lib/store";
 import { searchFoods, type Food } from "@/lib/foods";
 import { estimateFood } from "@/lib/ai-food";
 import { WaterCard } from "@/components/WaterCard";
@@ -23,6 +23,10 @@ import { RecipesPanel } from "@/components/RecipesPanel";
 import { FastingCard } from "@/components/FastingCard";
 import { WeekMenu } from "@/components/WeekMenu";
 import { CloseGapCard } from "@/components/CloseGapCard";
+import { PageHeader, Section } from "@/components/ui/page";
+import { CoachMission, DayNumbers, DayStrip } from "@/components/DayJourney";
+
+const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 import { addDays, FIBER_REFERENCE, fiberOf, proteinByMeal, proteinPerMeal } from "@/lib/insights";
 
 export const Route = createFileRoute("/alimentacao")({
@@ -193,14 +197,30 @@ function FoodPage() {
     }
   };
 
-  return (
-    <div className="space-y-6">
-      <h1 className="text-4xl font-extrabold">Alimentação</h1>
+  // The coach looks at the last meal logged and the next one empty: protein so far and what to aim for.
+  const slots = MEALS.map((m) => ({ ...m, items: day.filter((f) => mealSlot(f) === m.v) }));
+  const lastMeal = [...slots].reverse().find((m) => m.items.length);
+  const nextMeal = slots.find((m) => !m.items.length && (!lastMeal || MEALS.indexOf(m) > MEALS.findIndex((x) => x.v === lastMeal.v)));
+  const proteinLeft = Math.max(0, Math.round(t.protein - sum.p));
+  const lastP = lastMeal ? Math.round(mealProtein[lastMeal.v] ?? 0) : 0;
+  const mission = !lastMeal ? `Nada registrado ${date === today() ? "hoje" : "neste dia"} ainda. Tire uma foto do prato ou busque o alimento: a meta é ${t.protein} g de proteína e ${t.kcal.toLocaleString("pt-BR")} kcal.`
+    : `${lastMeal.t} teve ${lastP} g de proteína${lastP >= proteinAim ? ", ótimo" : `, abaixo dos ${proteinAim} g por refeição`}.${nextMeal ? ` No ${nextMeal.t.toLowerCase()}, mire em ${Math.min(proteinLeft, Math.max(proteinAim, Math.round(proteinLeft / 2)))} g` : proteinLeft > 0 ? ` Faltam ${proteinLeft} g de proteína no dia` : " Proteína do dia completa"}${nextMeal && sum.kcal > t.kcal * 0.8 ? " e pouco carboidrato." : "."}`;
 
-      <div className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1" role="tablist" aria-label="Alimentação">
+  return (
+    <div className="space-y-5">
+      <PageHeader context={cap(new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }))} title="Comida"
+        action={tab !== "historico" && (
+          <label className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-muted px-3 text-sm font-semibold text-muted-foreground">
+            <CalendarDays className="h-4 w-4" aria-hidden /><span className="sr-only">Outro dia</span>
+            <input type="date" value={date} max={planning ? addDays(today(), 7) : today()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Registrar em outro dia"
+              className="w-[7.5rem] bg-transparent text-foreground" />
+          </label>
+        )} />
+
+      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-muted p-1" role="tablist" aria-label="Comida">
         {([["hoje", "Registrar", {}], ["historico", "Histórico", { aba: "historico" }]] as const).map(([value, label, search]) => (
           <Link key={value} to="/alimentacao" search={search} replace role="tab" aria-selected={tab === value}
-            className={`rounded-full py-2 text-center text-sm font-bold ${tab === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
+            className={`rounded-xl py-2 text-center text-sm font-bold ${tab === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>
             {label}
           </Link>
         ))}
@@ -209,34 +229,18 @@ function FoodPage() {
       {tab === "historico" ? (
         <FoodHistory t={t} onEdit={(d) => { setDate(d); void navigate({ to: "/alimentacao", search: {}, replace: true }); window.scrollTo({ top: 0 }); }} />
       ) : (<>
-      <section className="rounded-2xl surface-card p-5 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="type-overline text-accent">
-            {date === today() ? "Hoje" : new Date(`${date}T12:00:00`).toLocaleDateString("pt-BR", { weekday: "long", day: "2-digit", month: "2-digit" })}
-          </div>
-          <label className="min-h-11 inline-flex items-center gap-1.5 rounded-full bg-muted px-3 py-1.5 text-xs font-semibold text-muted-foreground">
-            Outro dia
-            <input type="date" value={date} max={planning ? addDays(today(), 7) : today()} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Registrar em outro dia"
-              className="w-[8.5rem] bg-transparent text-foreground" />
-          </label>
-        </div>
-        <div className="mt-3 flex items-center gap-5">
-          <MacroDonut p={sum.p} c={sum.c} f={sum.f} />
-          <div className="min-w-0 flex-1">
-            <div className="type-number text-4xl leading-none">{Math.round(sum.kcal).toLocaleString("pt-BR")}</div>
-            <div className="text-sm text-muted-foreground">de {t.kcal.toLocaleString("pt-BR")} kcal</div>
-            <ProgressBar className="mt-3" size="md" value={sum.kcal} max={t.kcal} color={sum.kcal > t.kcal ? "var(--warning)" : "var(--accent-base)"} label="Calorias do dia" />
-            <div className="mt-1.5 text-xs font-medium text-muted-foreground">{sum.kcal <= t.kcal ? `faltam ${Math.round(t.kcal - sum.kcal).toLocaleString("pt-BR")} kcal` : `${Math.round(sum.kcal - t.kcal).toLocaleString("pt-BR")} kcal acima`}</div>
-          </div>
-        </div>
-        <div className="mt-5 grid gap-4">
-          <MacroBar name="Proteína" value={sum.p} max={t.protein} color="var(--data-protein)" />
-          <MacroBar name="Carboidratos" value={sum.c} max={t.carbs} color="var(--data-carbs)" />
-          <MacroBar name="Gorduras" value={sum.f} max={t.fat} color="var(--data-fat)" />
-          {fiber.known > 0 && <MacroBar name="Fibras" value={fiber.grams} max={FIBER_REFERENCE} color="var(--data-5)" />}
-        </div>
+      <DayStrip active={new Set(foods.map((f) => f.date))} trainingDays={[]} selected={date} onPick={setDate} calendarLink={false} />
+
+      <div className="space-y-5 lg:grid lg:grid-cols-2 lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="space-y-5">
+      <DayNumbers kcal={sum.kcal} kcalTarget={t.kcal} bars={[
+        { label: "Proteína", value: sum.p, max: t.protein, unit: "g", color: "var(--data-protein)" },
+        { label: "Carbo", value: sum.c, max: t.carbs, unit: "g", color: "var(--data-carbs)" },
+        { label: "Gordura", value: sum.f, max: t.fat, unit: "g", color: "var(--data-fat)" },
+        { label: "Fibras", value: fiber.grams, max: FIBER_REFERENCE, unit: "g", color: "var(--data-5)" },
+      ]}>
         {fiber.known > 0 && (
-          <p className="mt-2 text-xs text-muted-foreground">Fibras: referência de 25 a 30 g por dia.{fiber.unknown > 0 ? ` ${fiber.unknown} ${fiber.unknown === 1 ? "item não tem" : "itens não têm"} esse valor e ${fiber.unknown === 1 ? "ficou" : "ficaram"} de fora.` : ""}</p>
+          <p className="mt-3 text-xs text-muted-foreground">Fibras: referência de 25 a 30 g por dia.{fiber.unknown > 0 ? ` ${fiber.unknown} ${fiber.unknown === 1 ? "item não tem" : "itens não têm"} esse valor e ${fiber.unknown === 1 ? "ficou" : "ficaram"} de fora.` : ""}</p>
         )}
         {plannedKcal > 0 && (
           <p className="mt-4 flex items-start gap-2 rounded-2xl bg-brand-soft px-3 py-2.5 text-sm">
@@ -251,24 +255,27 @@ function FoodPage() {
             <button type="button" onClick={() => setDate(today())} className="text-accent underline-offset-4 hover:underline">Voltar para hoje</button>
           </div>
         )}
-      </section>
+      </DayNumbers>
 
-      {/* The plate photo (AI) and the search, in the page: fixed above the tab bar they stacked a second bar over it. */}
-      <div className="grid grid-cols-2 gap-2">
-        <Button type="button" size="lg" onClick={() => openAdd(undefined, "ia")}><Camera />Foto do prato</Button>
-        <Button type="button" size="lg" variant="outline" onClick={() => openAdd(undefined, "busca")}><Plus />Adicionar</Button>
+      <CoachMission text={mission} action={{ label: "Foto do prato", onClick: () => openAdd(nextMeal?.v, "ia") }} secondary={{ label: "Buscar alimento", onClick: () => openAdd(nextMeal?.v, "busca") }} />
       </div>
 
-      <div id="refeicoes" className="grid scroll-mt-24 gap-3 md:grid-cols-2">
+      <div className="space-y-5">
+      <Section label="Refeições">
+      <div id="refeicoes" className="relative grid scroll-mt-24 gap-2.5 before:absolute before:bottom-6 before:left-[0.6875rem] before:top-6 before:w-0.5 before:bg-line">
         {[...MEALS, { v: "suplementos" as const, t: "Suplementos" }].map((m) => {
           const items = day.filter((f) => f.meal === m.v);
           const plan = plannedDay.filter((f) => f.meal === m.v);
           if (m.v === "suplementos" && items.length === 0) return null;
           const kcal = items.reduce((a, f) => a + f.kcal, 0);
           return (
-            <section key={m.v} className={`min-w-0 rounded-2xl p-4 ${items.length === 0 && plan.length === 0 ? "border border-dashed border-line-strong" : "surface-card"}`}>
+            <div key={m.v} className="relative flex min-w-0 items-start gap-3">
+            <span className={`relative z-10 mt-5 grid h-6 w-6 shrink-0 place-items-center rounded-full border-2 ${items.length ? "border-foreground bg-foreground text-background" : "border-line-strong bg-background"}`} aria-hidden>
+              {items.length > 0 && <Check className="h-3 w-3" strokeWidth={3.5} />}
+            </span>
+            <section className={`min-w-0 flex-1 rounded-2xl p-4 ${items.length === 0 && plan.length === 0 ? "border-2 border-dashed border-line-strong" : "surface-card"}`}>
               <div className="flex items-center gap-3">
-                <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-2xl text-xl ${items.length ? "bg-brand-soft" : "bg-muted"}`} aria-hidden>{MEAL_ICON[m.v]}</span>
+                <span className="text-xl" aria-hidden>{MEAL_ICON[m.v]}</span>
                 <div className="min-w-0 flex-1">
                   <h3 className="font-semibold leading-tight">{m.t}</h3>
                   <p className="truncate text-xs text-muted-foreground">{items.length ? items.map((f) => f.name).join(", ") : plan.length ? `${plan.length} planejado(s)` : m.v === "suplementos" ? "" : "Nada ainda"}</p>
@@ -276,7 +283,7 @@ function FoodPage() {
                 {items.length > 0 && <span className="type-number text-lg">{kcal}<span className="text-xs font-medium text-muted-foreground"> kcal</span></span>}
                 {m.v !== "suplementos" && (
                   <button type="button" onClick={() => openAdd(m.v)} aria-label={`Adicionar ao ${m.t.toLowerCase()}`}
-                    className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-muted text-accent hover:bg-surface-3"><Plus className="h-5 w-5" /></button>
+                    className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${items.length ? "bg-muted hover:bg-surface-3" : "bg-primary text-primary-foreground"}`}><Plus className="h-5 w-5" /></button>
                 )}
               </div>
               {m.v !== "suplementos" && items.length > 0 && (
@@ -324,20 +331,24 @@ function FoodPage() {
                 </button>
               )}
             </section>
+            </div>
           );
         })}
       </div>
+      </Section>
 
       {date === today() && (
         <CloseGapCard left={{ protein: t.protein - sum.p - plannedProtein, kcal: t.kcal - sum.kcal - plannedKcal }}
           history={[...prevMonthFoods.filter((f) => f.date < date), ...foods.filter((f) => f.date <= date)]} onAdd={addToMeal} />
       )}
 
-      <WaterCard date={date} targetMl={t.waterMl} />
+      <Section label="Água"><WaterCard date={date} targetMl={t.waterMl} /></Section>
 
-      <SupplementsCard date={date} />
+      <Section label="Suplementos"><SupplementsCard date={date} /></Section>
 
-      {date === today() && <FastingCard />}
+      {date === today() && <Section label="Jejum"><FastingCard /></Section>}
+      </div>
+      </div>
 
       <Dialog open={adding} onOpenChange={setAdding}>
         <DialogContent className="top-auto bottom-0 left-0 max-h-[92dvh] w-full max-w-none translate-x-0 translate-y-0 gap-0 rounded-b-none rounded-t-3xl p-0 pb-[env(safe-area-inset-bottom)] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom sm:bottom-auto sm:top-[50%] sm:left-[50%] sm:max-w-2xl sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-2xl sm:pb-0">

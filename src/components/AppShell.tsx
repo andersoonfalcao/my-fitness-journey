@@ -1,5 +1,7 @@
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
-import { Bell, Dumbbell, Flame, Home, Mic, Plus, RefreshCw, TrendingUp, User, UserRound, Utensils } from "lucide-react";
+import { Bell, CalendarDays, Dumbbell, Flame, Home, Mic, Moon, Plus, RefreshCw, Settings, Sun, TrendingUp, User, UserRound, Utensils } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useTheme } from "@/lib/theme";
 import { ProgressBar, ProgressRing } from "@/components/ui/meter";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buttonVariants } from "@/components/ui/button";
@@ -171,9 +173,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 </span>
               )}
             </Link>
-            <Link to="/perfil" aria-label="Perfil" title="Perfil" className={HEADER_ICON} activeProps={{ className: "ring-2 ring-foreground" }}>
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-surface-3 font-display text-sm font-bold uppercase text-foreground">{(profile?.name || "").trim().charAt(0) || <User className="h-4 w-4" />}</span>
-            </Link>
+            <AccountMenu profile={profile} active={["/perfil", "/configuracoes"].includes(pathname)} />
           </div>
         </div>
       </header>
@@ -231,6 +231,31 @@ function JourneyBadge({ profile }: { profile: Profile | null }) {
         <span className="mt-0.5 block text-xs font-medium tabular-nums text-muted-foreground">{j.inLevel.toLocaleString("pt-BR")} / {LEVEL_XP.toLocaleString("pt-BR")} XP</span>
       </span>
     </Link>
+  );
+}
+
+/**
+ * The avatar opens the account menu: Perfil, Configurações and the theme, one tap away from any screen
+ * (Configurações had moved into Perfil and was hard to find).
+ */
+function AccountMenu({ profile, active }: { profile: Profile | null; active: boolean }) {
+  const [theme, toggleTheme] = useTheme();
+  const navigate = useNavigate();
+  const item = "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 text-[0.9375rem] font-semibold";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger aria-label="Conta: perfil, configurações e tema" title="Conta" className={`${HEADER_ICON} ${active ? "ring-2 ring-foreground" : ""}`}>
+        <span className="grid h-8 w-8 place-items-center rounded-full bg-surface-3 font-display text-sm font-bold uppercase text-foreground">{(profile?.name || "").trim().charAt(0) || <User className="h-4 w-4" />}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={8} className="w-60 rounded-2xl p-1.5">
+        <DropdownMenuItem className={item} onSelect={() => void navigate({ to: "/perfil" })}><UserRound className="h-5 w-5" />Meu perfil</DropdownMenuItem>
+        <DropdownMenuItem className={item} onSelect={() => void navigate({ to: "/configuracoes" })}><Settings className="h-5 w-5" />Configurações</DropdownMenuItem>
+        <DropdownMenuItem className={item} onSelect={(e) => { e.preventDefault(); toggleTheme(); }}>
+          {theme === "dark" ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}{theme === "dark" ? "Modo claro" : "Modo escuro"}
+        </DropdownMenuItem>
+        <DropdownMenuItem className={item} onSelect={() => void navigate({ to: "/calendario" })}><CalendarDays className="h-5 w-5" />Calendário</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

@@ -15,15 +15,19 @@ import { ProgressBar } from "@/components/ui/meter";
 const WEEKDAY = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
 
 /** Monday to Sunday of this week: today filled, days with something logged ticked, training days dotted. */
-export function DayStrip({ active, trainingDays }: { active: Set<string>; trainingDays: number[] }) {
+export function DayStrip({ active, trainingDays, selected, onPick, calendarLink = true }: {
+  active: Set<string>; trainingDays: number[];
+  /** With onPick the days are buttons that choose the day shown (Comida); without it they open the Calendário. */
+  selected?: string; onPick?: (day: string) => void; calendarLink?: boolean;
+}) {
   const date = today();
-  const monday = weekStart(date);
+  const monday = weekStart(selected ?? date);
   return (
     <section aria-label="Sua semana">
       <ol className="grid grid-cols-7 gap-1">
         {WEEKDAY.map((label, i) => {
           const day = addDays(monday, i);
-          const isToday = day === date;
+          const isToday = day === (selected ?? date);
           const done = day < date && active.has(day);
           const planned = trainingDays.includes(i);
           const body = (
@@ -38,18 +42,20 @@ export function DayStrip({ active, trainingDays }: { active: Set<string>; traini
           const cls = `flex min-h-16 flex-col items-center justify-center gap-1 rounded-2xl py-2 ${isToday ? "bg-primary text-primary-foreground shadow-[0_3px_0_var(--accent-step)]" : done ? "bg-brand-soft" : ""}`;
           return (
             <li key={day}>
-              {day <= date
+              {day <= date && onPick
+                ? <button type="button" onClick={() => onPick(day)} aria-pressed={isToday} aria-label={`${label} ${day.slice(8)}${done ? ", com registro" : ""}`} className={`pressable w-full ${cls}`}>{body}</button>
+                : day <= date
                 ? <Link to="/calendario" search={{ dia: day }} aria-label={`${label} ${day.slice(8)}${isToday ? ", hoje" : ""}${done ? ", com registro" : ""}${planned ? ", dia de treino" : ""}`} className={`pressable ${cls}`}>{body}</Link>
                 : <div className={cls} aria-label={`${label} ${day.slice(8)}${planned ? ", dia de treino" : ""}`}>{body}</div>}
             </li>
           );
         })}
       </ol>
-      <div className="mt-2 flex justify-end">
+      {calendarLink && <div className="mt-2 flex justify-end">
         <Link to="/calendario" className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
           <CalendarDays className="h-4 w-4" aria-hidden />Calendário<ChevronRight className="h-4 w-4" aria-hidden />
         </Link>
-      </div>
+      </div>}
     </section>
   );
 }
@@ -57,7 +63,7 @@ export function DayStrip({ active, trainingDays }: { active: Set<string>; traini
 export type MissionAction = { label: string; to?: "/treinos" | "/alimentacao" | "/corpo"; hash?: string; onClick?: () => void };
 
 /** The coach's card: one thing to do now, what it earns, and a way to ask anything. */
-export function CoachMission({ text, xp, action }: { text: ReactNode; xp?: number | undefined; action?: MissionAction | undefined }) {
+export function CoachMission({ text, xp, action, secondary }: { text: ReactNode; xp?: number | undefined; action?: MissionAction | undefined; secondary?: MissionAction | undefined }) {
   const chip = "pressable inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3.5 text-sm font-semibold";
   return (
     <section className="rounded-2xl bg-coach p-4 text-on-coach shadow-[0_4px_0_rgb(0_0_0/0.18)] dark:border dark:border-white/5" aria-label="Missão do coach">
@@ -71,6 +77,9 @@ export function CoachMission({ text, xp, action }: { text: ReactNode; xp?: numbe
         {action && (action.to
           ? <Link to={action.to} {...(action.hash ? { hash: action.hash } : {})} className={`${chip} bg-reward text-on-reward`}>{action.label}</Link>
           : <button type="button" onClick={action.onClick} className={`${chip} bg-reward text-on-reward`}>{action.label}</button>)}
+        {secondary && (secondary.to
+          ? <Link to={secondary.to} {...(secondary.hash ? { hash: secondary.hash } : {})} className={`${chip} bg-white/12 text-on-coach hover:bg-white/20`}>{secondary.label}</Link>
+          : <button type="button" onClick={secondary.onClick} className={`${chip} bg-white/12 text-on-coach hover:bg-white/20`}>{secondary.label}</button>)}
         <button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_COACH))} className={`${chip} bg-white/12 text-on-coach hover:bg-white/20`}>
           <MessageCircle className="h-4 w-4" aria-hidden />Perguntar
         </button>

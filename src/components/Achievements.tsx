@@ -123,8 +123,8 @@ export function AchievementsGrid({ profile }: { profile: Profile }) {
   return (
     <section id="conquistas" className="scroll-mt-24 rounded-2xl surface-card p-5">
       <div className="flex items-baseline justify-between gap-3">
-        <h2 className="text-lg font-bold">Minhas conquistas</h2>
-        <span className="text-sm tabular-nums text-muted-foreground">{wonList.length} de {list.length}</span>
+        <h2 className="sr-only">Minhas conquistas</h2>
+        <span className="text-sm tabular-nums text-muted-foreground">{wonList.length} de {list.length} conquistadas</span>
       </div>
       {next && (
         <div className="mt-3 flex items-center gap-3 rounded-2xl bg-muted p-3">
@@ -195,7 +195,6 @@ export function JourneyCard({ profile }: { profile: Profile }) {
       <div className="flex items-center gap-4">
         <span className="grid h-16 w-16 shrink-0 place-items-center rounded-2xl bg-reward font-display text-3xl font-extrabold text-on-reward">{j.level}</span>
         <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sua jornada</p>
           <h2 className="text-lg font-bold leading-tight">Nível {j.level} · {j.name}</h2>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-foreground" style={{ width: `${(j.inLevel / LEVEL_XP) * 100}%` }} /></div>
           <p className="mt-1 text-sm tabular-nums text-muted-foreground">{j.xp.toLocaleString("pt-BR")} XP no total · faltam {j.toNext.toLocaleString("pt-BR")} para o nível {j.level + 1}</p>
