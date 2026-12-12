@@ -91,7 +91,8 @@ function Index() {
 
   return (
     <div className="space-y-5">
-      <header className="animate-fade-up flex items-end justify-between gap-3">
+      {/* Phones: the date is in the header ("Data no centro"); the refresh button sits under the week strip. */}
+      <header className="animate-fade-up hidden items-end justify-between gap-3 lg:flex">
         <div className="min-w-0">
           <Eyebrow tone="muted">
             {new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" })}
@@ -104,7 +105,7 @@ function Index() {
       {/* Phone: one column. Wide screens: the plan for now on the left, the day's log on the right. */}
       <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
       <div className="space-y-5">
-      <DayStrip active={active} trainingDays={trainingDays} />
+      <DayStrip active={active} trainingDays={trainingDays} extra={<span className="lg:hidden"><RefreshButton /></span>} />
 
       <CoachMission text={mission.text} xp={mission.xp} action={mission.action} />
 
