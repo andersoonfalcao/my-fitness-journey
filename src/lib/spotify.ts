@@ -14,9 +14,9 @@ export const SPOTIFY_APP_KEY = "forma.spotify.app";
 export const SPOTIFY_KEY = "forma.spotify";
 const PENDING = "forma.spotify.pending";
 const API = "https://api.spotify.com/v1";
-const SCOPES = ["user-read-playback-state", "user-modify-playback-state", "user-read-currently-playing", "playlist-read-private", "playlist-read-collaborative"];
+const SCOPES = ["user-read-playback-state", "user-modify-playback-state", "user-read-currently-playing", "playlist-read-private", "playlist-read-collaborative", "user-read-recently-played"];
 
-export type SpotifyAuth = { clientId: string; refresh: string; access: string; expiresAt: number; name?: string };
+export type SpotifyAuth = { clientId: string; refresh: string; access: string; expiresAt: number; name?: string; scope?: string };
 export type SpotifyApp = { clientId: string };
 
 export const redirectUri = () => `${window.location.origin}/spotify`;
@@ -42,7 +42,7 @@ async function tokenRequest(body: Record<string, string>) {
   });
   const data = (await res.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; expires_in?: number; error?: string };
   if (!res.ok || !data.access_token) throw new SpotifyError(data.error === "invalid_grant" ? "revoked" : "auth", data.error ?? `HTTP ${res.status}`);
-  return data as { access_token: string; refresh_token?: string; expires_in: number };
+  return data as { access_token: string; refresh_token?: string; expires_in: number; scope?: string };
 }
 
 export async function finishSpotifyConnect(uid: string, code: string, state: string | null) {
@@ -50,7 +50,7 @@ export async function finishSpotifyConnect(uid: string, code: string, state: str
   localStorage.removeItem(PENDING);
   if (!pending || pending.state !== state) throw new Error("A conexão com o Spotify expirou. Tente conectar de novo.");
   const t = await tokenRequest({ grant_type: "authorization_code", code, redirect_uri: redirectUri(), client_id: pending.clientId, code_verifier: pending.verifier });
-  const auth: SpotifyAuth = { clientId: pending.clientId, access: t.access_token, refresh: t.refresh_token ?? "", expiresAt: Date.now() + t.expires_in * 1000 };
+  const auth: SpotifyAuth = { clientId: pending.clientId, access: t.access_token, refresh: t.refresh_token ?? "", expiresAt: Date.now() + t.expires_in * 1000, scope: t.scope ?? SCOPES.join(" ") };
   const me = await fetch(`${API}/me`, { headers: { Authorization: `Bearer ${auth.access}` } });
   if (me.status === 403) throw new Error("Esta conta Spotify não está liberada no app. Adicione o e-mail dela em User Management, no painel do Spotify.");
   const name = me.ok ? ((await me.json()) as { display_name?: string | null }).display_name : null;
@@ -189,14 +189,82 @@ const fromPlaylist = (p: NonNullable<RawPlaylist>): Collection => {
   return { uri: p.uri, name: p.name, subtitle: [p.owner?.display_name, total ? `${total} músicas` : null].filter(Boolean).join(" · "), image: smallest(p.images), kind: "playlist" };
 };
 
+/** Every playlist saved in the library (made or followed), 50 per page, up to 300. */
 export async function myPlaylists(uid: string): Promise<Collection[]> {
-  const d = await api<{ items: RawPlaylist[] }>(uid, "/me/playlists?limit=50");
-  return (d?.items ?? []).filter((p): p is NonNullable<RawPlaylist> => !!p).map(fromPlaylist);
+  const all: Collection[] = [];
+  for (let offset = 0; offset < 300; offset += 50) {
+    const d = await api<{ items: RawPlaylist[]; next?: string | null }>(uid, `/me/playlists?limit=50&offset=${offset}`);
+    all.push(...(d?.items ?? []).filter((p): p is NonNullable<RawPlaylist> => !!p).map(fromPlaylist));
+    if (!d?.next) break;
+  }
+  return all;
 }
 
-export async function searchSpotify(uid: string, q: string): Promise<Collection[]> {
+/** True when the saved connection was authorized before "recently played" was asked for (2026-12-12). */
+export async function needsRecentScope(uid: string) {
+  const auth = await readCloudOnce<SpotifyAuth | null>(uid, SPOTIFY_KEY, null);
+  return !!auth?.refresh && !(auth.scope ?? "").includes("user-read-recently-played");
+}
+
+/** Asks Spotify again with the current scopes, keeping the same Client ID. */
+export async function reconnectSpotify(uid: string) {
+  const auth = await readCloudOnce<SpotifyAuth | null>(uid, SPOTIFY_KEY, null);
+  await startSpotifyConnect(auth?.clientId || SPOTIFY_CLIENT_ID);
+}
+
+type Played = { played_at: string; context?: { uri: string; type: string } | null; track?: { album?: { uri: string; name: string; artists?: { name: string }[]; images?: Image[] } } | null };
+
+/**
+ * The playlists and albums of the last 50 songs played, most recent first (`/me/player/recently-played`).
+ * A song played from a playlist counts for that playlist; one played from an album or a single, for its album.
+ * Playlists not in the library are looked up by id; ones Spotify does not share with apps (its own mixes) are left out.
+ */
+export function recentContexts(items: Played[], mine: Collection[]): { uri: string; known: Collection | null }[] {
+  const seen = new Set<string>();
+  const out: { uri: string; known: Collection | null }[] = [];
+  const byUri = new Map(mine.map((c) => [c.uri, c]));
+  for (const it of [...items].sort((a, b) => b.played_at.localeCompare(a.played_at))) {
+    const ctx = it.context?.type === "playlist" || it.context?.type === "album" ? it.context.uri : null;
+    const album = it.track?.album;
+    const uri = ctx ?? album?.uri;
+    if (!uri || seen.has(uri)) continue;
+    seen.add(uri);
+    if (byUri.has(uri)) out.push({ uri, known: byUri.get(uri)! });
+    else if (uri.startsWith("spotify:album:") && album?.uri === uri)
+      out.push({ uri, known: { uri, name: album.name, subtitle: `Álbum · ${album.artists?.map((x) => x.name).join(", ") ?? ""}`, image: smallest(album.images), kind: "album" } });
+    else out.push({ uri, known: null });
+  }
+  return out;
+}
+
+export async function recentlyPlayed(uid: string, mine: Collection[]): Promise<Collection[]> {
+  const d = await api<{ items: Played[] }>(uid, "/me/player/recently-played?limit=50");
+  const found = recentContexts(d?.items ?? [], mine).slice(0, 12);
+  const filled = await Promise.all(found.map(async ({ uri, known }) => {
+    if (known) return known;
+    const id = uri.split(":")[2];
+    if (!uri.startsWith("spotify:playlist:") || !id) return null;
+    try {
+      const p = await api<RawPlaylist>(uid, `/playlists/${id}?fields=uri,name,owner(display_name),images`);
+      return p ? fromPlaylist(p) : null;
+    } catch {
+      return null;
+    }
+  }));
+  return filled.filter((c): c is Collection => !!c);
+}
+
+/** Saved playlists whose name has every word typed (accents and case ignored), for an instant local search. */
+export function filterCollections(list: Collection[], q: string): Collection[] {
+  const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const words = norm(q).split(/\s+/).filter(Boolean);
+  return words.length ? list.filter((c) => { const n = norm(`${c.name} ${c.subtitle}`); return words.every((w) => n.includes(w)); }) : list;
+}
+
+/** Spotify search, 10 per page (the most an app in development mode gets); `offset` brings the next page. */
+export async function searchSpotify(uid: string, q: string, offset = 0): Promise<Collection[]> {
   type Album = { uri: string; name: string; artists?: { name: string }[]; images?: Image[] } | null;
-  const d = await api<{ playlists?: { items: RawPlaylist[] }; albums?: { items: Album[] } }>(uid, `/search?${new URLSearchParams({ q, type: "playlist,album", limit: "10", market: "from_token" })}`);
+  const d = await api<{ playlists?: { items: RawPlaylist[] }; albums?: { items: Album[] } }>(uid, `/search?${new URLSearchParams({ q, type: "playlist,album", limit: "10", offset: String(offset), market: "from_token" })}`);
   const playlists = (d?.playlists?.items ?? []).filter((p): p is NonNullable<RawPlaylist> => !!p).map(fromPlaylist);
   const albums = (d?.albums?.items ?? []).filter((a): a is NonNullable<Album> => !!a)
     .map((a): Collection => ({ uri: a.uri, name: a.name, subtitle: `Álbum · ${a.artists?.map((x) => x.name).join(", ") ?? ""}`, image: smallest(a.images), kind: "album" }));
