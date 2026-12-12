@@ -7,6 +7,7 @@ import { db } from "@/lib/firebase";
 import { today } from "@/lib/store";
 import { useCloseCalendar } from "@/components/AppShell";
 import { HealthPanel } from "@/components/HealthPanel";
+import { BackupPanel } from "@/components/BackupPanel";
 import { InvitesPanel } from "@/components/InvitesPanel";
 import { NotificationSettings, ReminderSettings, RestSetting } from "@/components/SettingsPanel";
 import { useThemePreference } from "@/lib/theme";
@@ -139,6 +140,7 @@ function ConfiguracoesPage() {
             <LogOut className="h-4 w-4" />Sair
           </button>
         </section>
+        <BackupPanel />
         <ExportData />
         {isAdmin && <InvitesPanel />}
       </Group>

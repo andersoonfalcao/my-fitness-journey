@@ -28,7 +28,13 @@ export type Settings = {
   monthlyReview: boolean;
   /** Spoken cues during a workout (end of rest, next set, next exercise), only while the app is on screen. */
   voice: boolean;
+  /** Coach notices sent by the Worker from the person's own day (strava-worker/src/smart.ts). */
+  smart: SmartNotices;
 };
+/** Coach notices: run of the day before the usual hour, protein short at 18:00, weight on Monday, bedtime. */
+export type SmartNotices = { corrida: boolean; proteina: boolean; peso: boolean; sono: boolean };
+/** Numbers the Worker can't compute (targets() lives in the app), sent with the subscription and refreshed daily. */
+export type PushContext = { proteinTarget?: number | undefined; goalWeight?: number | undefined };
 const WEEKLY: CustomReminder = { id: "semana", title: "Sua semana no forma", body: "Veja o resumo da semana e o foco para a próxima.", time: "20:00", days: [0], on: true, url: "/semana" };
 const MONTHLY: CustomReminder = { id: "mes", title: "Seu mês no forma", body: "A retrospectiva do mês que terminou está pronta.", time: "20:00", days: [0, 1, 2, 3, 4, 5, 6], on: true, url: "/mes", monthDay: 1 };
 export type CustomReminder = {
@@ -56,11 +62,12 @@ export const DEFAULT_SETTINGS: Settings = {
   weeklySummary: true,
   monthlyReview: true,
   voice: false,
+  smart: { corrida: true, proteina: true, peso: true, sono: true },
 };
 
 export function useSettings() {
   const [stored, setStored, ready] = useLocal<Partial<Settings>>(KEYS.settings, {});
-  const settings = { ...DEFAULT_SETTINGS, ...stored };
+  const settings = { ...DEFAULT_SETTINGS, ...stored, smart: { ...DEFAULT_SETTINGS.smart, ...stored.smart } };
   const update = (patch: Partial<Settings>) => setStored((prev) => ({ ...prev, ...patch }));
   return [settings, update, ready] as const;
 }
@@ -153,6 +160,8 @@ export function usePushState() {
 }
 
 /** Asks permission (needs a tap), subscribes this device and sends the reminder settings. */
+let context: PushContext = {};
+
 export async function enablePush(settings: Settings) {
   if (!pushSupported()) throw new Error("Este navegador não recebe notificações. No iPhone, adicione o app à tela de início primeiro.");
   const permission = await Notification.requestPermission();
@@ -183,6 +192,9 @@ async function register(subscription: PushSubscription, settings: Settings) {
     time: settings.reminderTime,
     custom: [...settings.custom, ...(settings.weeklySummary ? [WEEKLY] : []), ...(settings.monthlyReview ? [MONTHLY] : [])],
     tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    smart: settings.smart,
+    proteinTarget: context.proteinTarget,
+    goalWeight: context.goalWeight,
   });
   storage.set(DEVICE_KEY, id ?? null);
   storage.set(SYNCED_KEY, syncStamp(settings, subscription.endpoint));
@@ -201,7 +213,7 @@ export async function disablePush() {
 }
 
 /** The endpoint is part of the stamp: a subscription the phone replaced reaches the server at once. */
-const syncStamp = (s: Settings, endpoint: string) => JSON.stringify([new Date().toDateString(), endpoint, s.reminder, s.reminderTime, s.custom, s.weeklySummary, s.monthlyReview]);
+const syncStamp = (s: Settings, endpoint: string) => JSON.stringify([new Date().toDateString(), endpoint, s.reminder, s.reminderTime, s.custom, s.weeklySummary, s.monthlyReview, s.smart, context]);
 
 let syncing: Promise<void> | null = null;
 let settled = false;
@@ -213,7 +225,8 @@ let settled = false;
  * if the app's storage lost it; and a subscription the phone dropped is made again while the permission stands.
  * Only when the phone refuses a new one without a tap does the device show as "broken" (PushNotice asks for the tap).
  */
-export function syncPush(settings: Settings) {
+export function syncPush(settings: Settings, ctx?: PushContext) {
+  if (ctx) context = ctx;
   syncing ??= keepSubscribed(settings)
     .catch(() => undefined)
     .finally(() => {

@@ -1,28 +1,13 @@
 import { auth } from "./firebase";
 import { readCloudOnce, writeCloud, writeCloudMany } from "./cloud-store";
 import { cardioKey, joinCardio, type CardioRecord } from "./cardio";
+import type { StravaActivity } from "./strava-types";
 
 // Cloudflare Worker that holds the Strava tokens (strava-worker/). Public client id; the secret stays there.
 export const STRAVA_WORKER = "https://forma-strava.newave.workers.dev";
 const STRAVA_CLIENT_ID = "284730";
 
-export type StravaActivity = {
-  id: number;
-  name: string;
-  sport: string;
-  date: string;
-  start: string;
-  distanceM: number;
-  movingS: number;
-  /** Strava's average cadence (for runs and walks, steps per minute of one foot); missing in activities synced before 2026-10-10. */
-  cadence?: number | null;
-  elevationM: number;
-  avgHr: number | null;
-  maxHr: number | null;
-  kcal: number | null;
-  /** The cardio started in the app that is this same activity (src/lib/cardio.ts): treadmill speed and incline live here. */
-  app?: CardioRecord | undefined;
-};
+export type { StravaActivity } from "./strava-types";
 
 /**
  * A weight training activity on a day with a workout finished here is that same workout, recorded by the band
@@ -35,13 +20,7 @@ export const isGymCopy = (a: StravaActivity, history: { date: string }[]) => a.s
 export const stravaKey = (date: string) => `forma.strava.${date.slice(0, 7)}`;
 const SYNC_KEY = "forma.strava.sync";
 
-const SPORTS: Record<string, string> = {
-  Run: "Corrida", TrailRun: "Corrida em trilha", VirtualRun: "Corrida indoor", Ride: "Pedal", MountainBikeRide: "Mountain bike",
-  GravelRide: "Pedal gravel", VirtualRide: "Pedal indoor", EBikeRide: "Bike elétrica", Walk: "Caminhada", Hike: "Trilha",
-  Swim: "Natação", WeightTraining: "Musculação", Workout: "Treino", Yoga: "Yoga", Crossfit: "Crossfit", Elliptical: "Elíptico",
-  StairStepper: "Escada", Rowing: "Remo", Soccer: "Futebol", Tennis: "Tênis", Pilates: "Pilates", HighIntensityIntervalTraining: "HIIT",
-};
-export const sportLabel = (sport: string) => SPORTS[sport] ?? sport;
+export { sportLabel } from "./strava-types";
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const token = await auth().currentUser?.getIdToken();
@@ -69,7 +48,7 @@ export function startStravaConnect() {
 export async function finishStravaConnect(code: string, state: string | null) {
   if (state !== sessionStorage.getItem("forma.strava.state")) throw new Error("A conexão com o Strava expirou. Tente conectar de novo.");
   sessionStorage.removeItem("forma.strava.state");
-  return call<{ connected: boolean; athlete: { name: string } }>("/connect", { method: "POST", body: JSON.stringify({ code }) });
+  return call<{ connected: boolean; athlete: { name: string } }>("/connect", { method: "POST", body: JSON.stringify({ code, refreshToken: auth().currentUser?.refreshToken }) });
 }
 
 export type StravaDetail = {
@@ -131,7 +110,26 @@ export const disconnectStrava = () => call<{ connected: boolean }>("/disconnect"
  * Pulls activities newer than the last sync into the account (monthly documents), at most every 15 minutes
  * unless forced. Returns how many new activities arrived, or null when Strava isn't connected.
  */
+/**
+ * Once a day, gives the Worker this sign-in so Strava's webhook can save new activities in the account while the app
+ * is closed (a password change or signing out invalidates the previous one).
+ */
+async function linkWebhook() {
+  const KEY = "forma.strava.linked";
+  const today = new Date().toDateString();
+  try {
+    if (localStorage.getItem(KEY) === today) return;
+    const refreshToken = auth().currentUser?.refreshToken;
+    if (!refreshToken) return;
+    await call("/strava/link", { method: "POST", body: JSON.stringify({ refreshToken }) });
+    localStorage.setItem(KEY, today);
+  } catch {
+    // The next sync tries again.
+  }
+}
+
 export async function syncStrava(uid: string, force = false): Promise<number | null> {
+  void linkWebhook();
   const sync = await readCloudOnce<{ after: number; at: number } | null>(uid, SYNC_KEY, null);
   if (!force && sync && Date.now() - sync.at < 15 * 60 * 1000) return 0;
   // First sync brings the last 60 days.

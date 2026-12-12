@@ -1,4 +1,4 @@
-import type { StravaActivity } from "./strava";
+import type { StravaActivity } from "./strava-types";
 
 /**
  * Running coach. Each goal follows a published method, adapted to the 3–5 running days the person picks:

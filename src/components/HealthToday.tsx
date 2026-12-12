@@ -65,14 +65,15 @@ export function ReadinessCard({ date }: { date: string }) {
           <p className="mt-1 text-sm leading-snug">{ready.detail}</p>
         </div>
       </div>
-      <dl className="mt-4 grid grid-cols-3 gap-2">
+      <dl className={`mt-4 grid gap-2 ${day.hrv !== undefined ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
         <div className="rounded-2xl bg-muted px-3 py-2"><dt className="type-overline text-muted-foreground">Sono</dt><dd className="type-number text-lg">{r.sleep !== null ? sleepLabel(r.sleep) : "—"}</dd></div>
         <div className="rounded-2xl bg-muted px-3 py-2"><dt className="type-overline text-muted-foreground">FC repouso</dt><dd className="type-number text-lg">{day.restingHr ?? "—"}<span className="text-xs font-medium text-muted-foreground">{r.hrDiff !== null ? ` ${r.hrDiff >= 0 ? "+" : "−"}${Math.abs(Math.round(r.hrDiff))}` : ""}</span></dd></div>
+        {day.hrv !== undefined && <div className="rounded-2xl bg-muted px-3 py-2"><dt className="type-overline text-muted-foreground">HRV</dt><dd className="type-number text-lg">{day.hrv}<span className="text-xs font-medium text-muted-foreground"> ms{r.hrv !== null ? ` ${r.hrv >= 0 ? "+" : "−"}${Math.abs(Math.round(r.hrv * 100))}%` : ""}</span></dd></div>}
         <div className="rounded-2xl bg-muted px-3 py-2"><dt className="type-overline text-muted-foreground">Seguidos</dt><dd className="type-number text-lg">{r.run}<span className="text-xs font-medium text-muted-foreground"> {r.run === 1 ? "dia" : "dias"}</span></dd></div>
       </dl>
       <details className="mt-3 text-xs text-muted-foreground">
         <summary className="inline-flex min-h-11 cursor-pointer items-center font-semibold text-foreground">Como calculamos</summary>
-        Sono até 40 pontos (8 h = cheio), batimento em repouso até 40 (menos 5 por batimento acima da sua média de 14 dias) e carga até 20 (menos 4 por dia seguido de treino depois do segundo). Sem uma das medidas, as outras valem 100. É uma regra prática, não um diagnóstico.
+        Sono até 40 pontos (8 h = cheio), batimento em repouso até 40 (menos 5 por batimento acima da sua média de 14 dias), HRV até 30 (cheio na sua média ou acima, menos 1,5 por % abaixo dela) e carga até 20 (menos 4 por dia seguido de treino depois do segundo). Sem uma das medidas, as outras valem 100. É uma regra prática, não um diagnóstico.
       </details>
     </section>
   );

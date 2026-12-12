@@ -84,3 +84,16 @@ describe("chave no cabeçalho", () => {
     expect(keyFromHeader("bearer:“abc—def”")).toBe("abc--def");
   });
 });
+
+describe("HRV", () => {
+  test("média das amostras da noite (18h de ontem às 12h de hoje), em Fortaleza", async () => {
+    const { hrvOf } = await import("../strava-worker/src/health");
+    const v = hrvOf(["40", "60", "90"], ["2026-12-11T23:00:00-03:00", "2026-12-12T04:00:00-03:00", "2026-12-12T15:00:00-03:00"], TZ, "2026-12-12");
+    expect(v).toBe(50);
+  });
+  test("sem horários usa todas; fora de 5–300 ms é ignorado", async () => {
+    const { hrvOf } = await import("../strava-worker/src/health");
+    expect(hrvOf(["50", "70", "900"], [], TZ, "2026-12-12")).toBe(60);
+    expect(hrvOf([], [], TZ, "2026-12-12")).toBeNull();
+  });
+});
