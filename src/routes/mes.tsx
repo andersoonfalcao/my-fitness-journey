@@ -89,7 +89,7 @@ function MonthPage() {
         <button type="button" onClick={() => go(1)} disabled={current} aria-label="Próximo mês" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-card disabled:opacity-30"><ChevronRight className="h-5 w-5" /></button>
       </div>
 
-      <section className="rounded-3xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_70%)] p-6 shadow-sm">
+      <section className="rounded-2xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_70%)] p-6 shadow-sm">
         <p className="text-sm opacity-80">{s.volumeKg ? "Peso total levantado" : "Treinos no mês"}</p>
         <p className="font-display text-5xl font-extrabold tabular-nums leading-tight">{s.volumeKg ? `${n(s.volumeKg)} kg` : s.workouts}</p>
         <p className="mt-1 text-sm opacity-80">
@@ -108,7 +108,7 @@ function MonthPage() {
         ))}
       </div>
 
-      <section className="space-y-2 rounded-3xl surface-card p-5">
+      <section className="space-y-2 rounded-2xl surface-card p-5">
         <div className="flex items-center gap-2"><Trophy className="h-5 w-5 text-success-text" aria-hidden /><h2 className="text-xl font-bold">{r.records.length ? `${r.records.length} recorde${r.records.length === 1 ? "" : "s"} no mês` : "Recordes"}</h2></div>
         {r.records.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhum recorde de carga neste mês ainda. Cada treino é uma nova chance.</p>

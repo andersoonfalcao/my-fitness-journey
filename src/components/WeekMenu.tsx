@@ -131,7 +131,7 @@ export function WeekMenu({ profile, entries }: { profile: Profile; entries: Food
       </Button>
 
       <Dialog open={!!menu} onOpenChange={(open) => !open && setMenu(null)}>
-        <DialogContent className="flex max-h-[90vh] w-[calc(100%-2rem)] flex-col gap-3 overflow-y-auto rounded-3xl sm:max-w-lg">
+        <DialogContent className="flex max-h-[90vh] w-[calc(100%-2rem)] flex-col gap-3 overflow-y-auto rounded-2xl sm:max-w-lg">
           <DialogHeader><DialogTitle className="font-display text-xl">Cardápio sugerido</DialogTitle></DialogHeader>
           <p className="-mt-1 text-sm text-muted-foreground">Desmarque o dia que não quiser. Depois de usar, dá para editar ou apagar cada alimento no próprio dia.</p>
           {menu?.map((d) => {

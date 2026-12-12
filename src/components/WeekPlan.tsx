@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Moon, Pencil, X } from "lucide-react";
+import { Check, Dumbbell, Moon, Pencil, X } from "lucide-react";
 import { byId, GROUP_LABEL, type Exercise } from "@/lib/exercises";
 import { today, type WorkoutRecord } from "@/lib/store";
 import type { Plan } from "@/lib/plan";
@@ -97,7 +97,7 @@ export function WeekPlan({ plan, history, cardio = {}, nextIdx, trainingDays, ac
   };
 
   return (
-    <section className="-mx-2 rounded-3xl surface-card px-1.5 py-3 sm:mx-0 sm:p-4">
+    <section className="-mx-2 rounded-2xl surface-card px-1.5 py-3 sm:mx-0 sm:p-4">
       <div className="flex items-center justify-between gap-2 px-2">
         <div>
           <h2 className="font-display text-lg font-bold">Sua semana</h2>
@@ -114,8 +114,10 @@ export function WeekPlan({ plan, history, cardio = {}, nextIdx, trainingDays, ac
           {trainingDays.length !== profileDays && ` (seu perfil diz ${profileDays})`}.
         </p>
       )}
-      {/* Phone: one big card per day in a row that slides sideways, starting at today. Wider screens: the whole week. */}
-      <ol ref={strip} className="relative mt-3 flex snap-x snap-mandatory scroll-px-2 gap-2 overflow-x-auto px-2 pb-1 [scrollbar-width:none] sm:grid sm:grid-cols-7 sm:gap-1 sm:overflow-visible sm:px-0 [&::-webkit-scrollbar]:hidden">
+      {/* The whole week always fits: on the phone each day is a small tile (weekday, date, state) and the chosen
+          workout opens below; wider screens show each day's workout and muscles. The phone strip used to slide
+          sideways and cut the first day in half. */}
+      <ol ref={strip} className="relative mt-3 grid grid-cols-7 gap-1">
         {cells.map((c) => {
           const { cell } = c;
           const selected = !editing && cell.kind === "planned" && cell.idx === activeIdx;
@@ -176,13 +178,27 @@ export function WeekPlan({ plan, history, cardio = {}, nextIdx, trainingDays, ac
               </span>
             </>
           );
-          const cls = `flex h-full min-h-[10.5rem] w-full flex-col rounded-2xl border-2 text-left ${narrow ? "px-1 py-3 sm:p-3" : "p-3"} ${tone}`;
+          const tiny = (
+            <span className="flex w-full flex-col items-center gap-1 text-center sm:hidden">
+              <span className={`text-[0.6875rem] font-bold uppercase leading-none ${c.today && !selected ? "text-accent" : "opacity-70"}`}>{c.today ? "Hoje" : WEEKDAYS[c.w]!.slice(0, 3)}</span>
+              <span className="font-display text-lg font-bold leading-none tabular-nums">{c.date.slice(8)}</span>
+              <span className="grid h-4 place-items-center" aria-hidden>
+                {editing ? (c.training ? <Dumbbell className="h-4 w-4" /> : <Moon className="h-4 w-4 opacity-60" />)
+                  : cell.kind === "done" || cell.kind === "cardio" ? <Check className="h-4 w-4 text-success-text" strokeWidth={3} />
+                  : cell.kind === "planned" ? <Dumbbell className="h-4 w-4" />
+                  : cell.kind === "missed" ? <X className="h-4 w-4 text-muted-foreground" />
+                  : <Moon className="h-4 w-4 text-muted-foreground" />}
+              </span>
+            </span>
+          );
+          const full = <span className="hidden h-full w-full flex-col sm:flex">{body}</span>;
+          const cls = `flex h-full min-h-[4.5rem] w-full flex-col items-center justify-center rounded-2xl border-2 px-0.5 py-2 text-left sm:min-h-[10.5rem] sm:items-stretch sm:justify-start sm:p-3 ${tone}`;
           return (
-            <li key={c.date} data-today={c.today || undefined} className={`${narrow ? "w-[4.25rem]" : "w-[8.75rem]"} shrink-0 snap-start sm:w-auto`}>
+            <li key={c.date} data-today={c.today || undefined} className="min-w-0">
               {onClick ? (
-                <button type="button" onClick={onClick} aria-pressed={editing ? c.training : selected || undefined} aria-label={label} className={cls}>{body}</button>
+                <button type="button" onClick={onClick} aria-pressed={editing ? c.training : selected || undefined} aria-label={label} className={cls}>{tiny}{full}</button>
               ) : (
-                <div aria-label={label} className={cls}>{body}</div>
+                <div aria-label={label} className={cls}>{tiny}{full}</div>
               )}
             </li>
           );

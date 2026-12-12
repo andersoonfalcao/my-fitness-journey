@@ -19,7 +19,7 @@ export function WorkoutNow({ session, plan }: { session: WorkoutSession; plan: P
   const item = current === undefined ? undefined : items[current];
 
   return (
-    <Link to="/treinos" className="pressable block rounded-3xl border border-brand-line bg-card p-5 shadow-md sm:p-6">
+    <Link to="/treinos" className="pressable block rounded-2xl border border-brand-line bg-card p-5 shadow-md sm:p-6">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="type-overline flex items-center gap-2 text-accent">

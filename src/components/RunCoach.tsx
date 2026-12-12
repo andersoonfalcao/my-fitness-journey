@@ -180,7 +180,7 @@ function GoalPicker({ runs, current, onSave, onCancel }: { runs: StravaActivity[
           const needsBase = baseWeeksFor(o, weekly) > 0;
           return (
             <button key={o.id} type="button" role="radio" aria-checked={goal === o.id} onClick={() => setGoal(o.id)}
-              className={`pressable w-full rounded-3xl border p-4 text-left ${goal === o.id ? "border-brand bg-brand-soft ring-1 ring-brand" : "border-border bg-card"}`}>
+              className={`pressable w-full rounded-2xl border p-4 text-left ${goal === o.id ? "border-brand bg-brand-soft ring-1 ring-brand" : "border-border bg-card"}`}>
               <span className="flex items-center justify-between gap-2">
                 <span className="font-semibold">{o.title}</span>
                 {o.id === recommended ? <Badge>Recomendado</Badge> : needsBase ? <Badge variant="warning">Pede base</Badge> : null}
@@ -403,14 +403,14 @@ function WeekView({ week, runs, paces, onStart, onMove, guidedToday }: { week: R
         const m = matches.find((x) => x.workout.date === d);
         if (!m) {
           return (
-            <div key={d} className="grid grid-cols-[40px_1fr] items-center gap-3 rounded-3xl border border-dashed border-line-strong px-4 py-3">
+            <div key={d} className="grid grid-cols-[40px_1fr] items-center gap-3 rounded-2xl border border-dashed border-line-strong px-4 py-3">
               <DayLabel date={d} /><span className="text-sm text-muted-foreground">Sem corrida</span>
             </div>
           );
         }
         const movable = !m.activity && !(m.status === "today" && guidedToday);
         return (
-          <div key={d} className={`grid grid-cols-[40px_1fr_auto] items-center gap-3 rounded-3xl border bg-card px-4 py-3 ${d === t ? "border-brand ring-1 ring-brand" : "border-border"}`}>
+          <div key={d} className={`grid grid-cols-[40px_1fr_auto] items-center gap-3 rounded-2xl border bg-card px-4 py-3 ${d === t ? "border-brand ring-1 ring-brand" : "border-border"}`}>
             <DayLabel date={d} />
             <div className="min-w-0">
               <p className="text-sm font-semibold">{m.workout.title}</p>
@@ -450,7 +450,7 @@ function PlanView({ plan, runs, paces, config }: { plan: RunWeek[]; runs: Strava
         const done = matches.filter((m) => m.status === "done" || m.status === "partial").length;
         const current = t >= w.start && t < addDays(w.start, 7);
         return (
-          <div key={w.index} className={`rounded-3xl border bg-card ${current ? "border-brand" : "border-border"}`}>
+          <div key={w.index} className={`rounded-2xl border bg-card ${current ? "border-brand" : "border-border"}`}>
             <button type="button" aria-expanded={isOpen} onClick={() => setOpen(isOpen ? null : w.index)} className="flex w-full items-center gap-3 px-4 py-3 text-left">
               <span className="type-number w-8 text-lg text-muted-foreground">{w.index + 1}</span>
               <span className="min-w-0 flex-1">
@@ -1026,7 +1026,7 @@ function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }
       )}
       {!concluded && (total > 0 || running) && (
         confirmEnd ? (
-          <div className="mx-6 mb-6 space-y-3 rounded-3xl border border-border bg-card p-4 text-center">
+          <div className="mx-6 mb-6 space-y-3 rounded-2xl border border-border bg-card p-4 text-center">
             <p className="text-sm"><b>Concluir com {segments.length - index} {segments.length - index === 1 ? "etapa faltando" : "etapas faltando"}?</b> O treino de hoje fecha com o que você fez até aqui.</p>
             <div className="flex gap-2">
               <Button variant="outline" className="flex-1" onClick={() => setConfirmEnd(false)}>Continuar treino</Button>

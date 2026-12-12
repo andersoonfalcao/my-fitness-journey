@@ -79,7 +79,7 @@ export function BodyMeasures({ profile, part }: { profile: Profile; part: "regis
   const ratioText = ratioLimit.toLocaleString("pt-BR", { minimumFractionDigits: 2 });
 
   return (
-    <section id="medidas" className="scroll-mt-24 space-y-5 rounded-3xl surface-card p-6">
+    <section id="medidas" className="scroll-mt-24 space-y-5 rounded-2xl surface-card p-6">
       <div>
         <h2 className={part === "registrar" ? "text-xl font-bold" : "text-2xl font-bold"}>Medidas</h2>
         {part === "registrar" ? (

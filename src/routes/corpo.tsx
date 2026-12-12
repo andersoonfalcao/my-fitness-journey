@@ -197,7 +197,7 @@ function CorpoPage() {
 
       <WeightPace profile={profile} />
 
-      <section className="rounded-3xl surface-card p-6">
+      <section className="rounded-2xl surface-card p-6">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <div className="text-sm text-muted-foreground">IMC atual</div>
@@ -226,7 +226,7 @@ function CorpoPage() {
         </p>
       </section>
 
-      <section id="evolucao" className="scroll-mt-24 rounded-3xl surface-card p-4 sm:p-6">
+      <section id="evolucao" className="scroll-mt-24 rounded-2xl surface-card p-4 sm:p-6">
         <h2 className="mb-3 px-2 text-lg font-bold sm:px-0">Evolução do peso</h2>
         <div className="h-72">
           <ResponsiveContainer width="100%" height="100%">
@@ -266,7 +266,7 @@ function CorpoPage() {
         </ul>
       </section>
 
-      <section className="space-y-5 rounded-3xl surface-card p-6">
+      <section className="space-y-5 rounded-2xl surface-card p-6">
         <h2 className="text-2xl font-bold">Bioimpedância</h2>
         {!latest && <EmptyState compact icon={Activity} title="Nenhuma medição ainda">Registre a bioimpedância na aba Registrar para acompanhar gordura e massa magra.</EmptyState>}
 
@@ -347,7 +347,7 @@ function CorpoPage() {
 
       <FitnessCard profile={profile} />
       </>) : (<>
-      <section id="pesagem" className="scroll-mt-24 rounded-3xl surface-card p-6">
+      <section id="pesagem" className="scroll-mt-24 rounded-2xl surface-card p-6">
         <h2 className="text-xl font-bold">Pesagem</h2>
         <p className="text-sm text-muted-foreground">
           {sorted.length ? <>Última: <b className="text-foreground">{fmtKg(last)} kg</b> em {new Date(sorted.at(-1)!.date + "T12:00").toLocaleDateString("pt-BR")}</> : "Nenhuma pesagem ainda."}
@@ -364,7 +364,7 @@ function CorpoPage() {
         </div>
       </section>
 
-      <section id="bioimpedancia" className="scroll-mt-24 rounded-3xl surface-card p-6">
+      <section id="bioimpedancia" className="scroll-mt-24 rounded-2xl surface-card p-6">
         <h2 className="text-xl font-bold">Bioimpedância</h2>
         <p className="text-sm text-muted-foreground">
           Envie a foto ou o PDF do laudo para a IA preencher os números, ou copie da balança. Preencha só o que ela mostrar.
@@ -417,7 +417,7 @@ function CorpoPage() {
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="min-w-0 rounded-3xl surface-card p-3 sm:p-5">
+    <div className="min-w-0 rounded-2xl surface-card p-3 sm:p-5">
       <div className="text-xs text-muted-foreground sm:text-sm">{label}</div>
       <div className="whitespace-nowrap font-display text-lg font-extrabold leading-tight sm:text-3xl">{value}</div>
       {sub && <div className="whitespace-nowrap text-xs font-semibold text-accent sm:text-sm">{sub}</div>}

@@ -107,22 +107,22 @@ export function DayClose({ profile, date, embedded = false }: { profile: Profile
   }
 
   return (
-    <section className={embedded ? "space-y-4" : "space-y-4 rounded-3xl surface-card p-6"}>
+    <section id="fechar-o-dia" className={embedded ? "space-y-4" : "scroll-mt-24 space-y-4 rounded-2xl surface-card p-5"}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <CalendarCheck className="h-5 w-5 text-accent" />
           {embedded
             ? <h3 className="text-lg font-bold">{closed ? "Resumo do dia" : "Fechar este dia"}</h3>
-            : <h2 className="text-2xl font-bold">{closed ? "Dia fechado" : "Fechar o dia"}</h2>}
+            : <h2 className="type-h3">{closed ? "Dia fechado" : "Fechar o dia"}</h2>}
         </div>
         {closed && (
         <div className="flex flex-wrap gap-2">
           {!busy && (
-            <Button type="button" onClick={() => setShare(dayShare(closed))} className="min-h-11 rounded-full bg-accent text-accent-foreground hover:bg-accent/90">
+            <Button type="button" onClick={() => setShare(dayShare(closed))} className="min-h-11">
               <Share2 />Compartilhar
             </Button>
           )}
-          <Button type="button" onClick={() => void close()} disabled={busy} variant="outline" className="rounded-full">
+          <Button type="button" onClick={() => void close()} disabled={busy} variant="outline">
             {busy ? <Loader2 className="animate-spin" /> : <RefreshCw />}
             {busy ? "Analisando o dia…" : "Gerar de novo"}
           </Button>
@@ -131,7 +131,29 @@ export function DayClose({ profile, date, embedded = false }: { profile: Profile
       </div>
       <ShareDialog request={share} onClose={() => setShare(null)} />
 
-      <ul className="grid gap-2 sm:grid-cols-2">
+      {!embedded && !closed ? (
+        // Hoje: one light row of chips (the day's details are in the timeline above), done ones lit.
+        <>
+          <div className="flex items-center gap-3">
+            <div className="flex h-2 flex-1 gap-1" aria-hidden>
+              {checks.map(([label, ok]) => <span key={label} className={`flex-1 rounded-full ${ok ? "bg-brand" : "bg-muted"}`} />)}
+            </div>
+            <span className="text-sm font-semibold tabular-nums">{checks.filter((c) => c[1]).length} de {checks.length}</span>
+          </div>
+          <ul className="flex flex-wrap gap-2">
+            {checks.map(([label, ok, detail, target]) => (
+              <li key={label}>
+                <Link to={target.to} {...(target.hash ? { hash: target.hash } : {})} search={searchOf(target)} aria-label={`${label}: ${detail}. ${ok ? "Ver" : "Preencher"}`}
+                  className={`pressable inline-flex min-h-10 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold ${ok ? "border-transparent bg-brand-soft text-foreground" : "border-dashed border-line-strong text-muted-foreground hover:text-foreground"}`}>
+                  {ok ? <Check className="h-4 w-4" strokeWidth={3} aria-hidden /> : <span className="h-3.5 w-3.5 rounded-full border-2 border-current" aria-hidden />}
+                  {label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <ul className="grid gap-2 sm:grid-cols-2">
         {checks.map(([label, ok, detail, target]) => {
           const fill = !ok && (isToday || target.to !== "/treinos");
           return (
@@ -148,7 +170,8 @@ export function DayClose({ profile, date, embedded = false }: { profile: Profile
           </li>
           );
         })}
-      </ul>
+        </ul>
+      )}
 
       {/* Not closed yet: the button comes after what is still missing, as the text says.
           In the Calendário the day is finished by "Completar o dia" below, so only a pointer here. */}
@@ -159,10 +182,10 @@ export function DayClose({ profile, date, embedded = false }: { profile: Profile
         <>
           <p className="text-sm text-muted-foreground">
             {isToday
-              ? "Depois do treino e da última refeição, feche o dia para receber a análise da IA. Você pode gerar de novo se registrar algo depois."
+              ? "Depois do treino e da última refeição, feche o dia para receber a análise da IA."
               : "Toque no que faltou para preencher neste dia e depois gere a análise da IA. Você pode gerar de novo se registrar algo depois."}
           </p>
-          <Button type="button" onClick={() => void close()} disabled={busy} className="min-h-11 w-full rounded-full">
+          <Button type="button" onClick={() => void close()} disabled={busy} variant={isToday ? "secondary" : "default"} className="min-h-11 w-full">
             {busy ? <Loader2 className="animate-spin" /> : <Sparkles />}
             {busy ? "Analisando o dia…" : "Gerar análise do dia"}
           </Button>

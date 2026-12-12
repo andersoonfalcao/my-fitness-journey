@@ -1,7 +1,7 @@
 import { ScreenSkeleton } from "@/components/ui/skeleton";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, Dumbbell, Share2, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Dumbbell, Share2 } from "lucide-react";
 import { NeedProfile, useCloseCalendar } from "@/components/AppShell";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DayClose } from "@/components/DayClose";
@@ -151,26 +151,28 @@ function CalendarPage() {
 
   return (
     <div className="space-y-6">
-      {/* Phone: title and X on top, months below. Wider screens: one row with the X at the end. */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h1 className="flex-1 text-3xl font-extrabold sm:text-4xl">Calendário</h1>
-        <button type="button" onClick={closeCalendar} aria-label="Fechar calendário" title="Fechar"
-          className="rounded-full border border-input p-2 hover:bg-muted sm:order-last"><X className="h-5 w-5" /></button>
-        <div className="flex w-full items-center justify-center gap-1 sm:w-auto">
-          <button type="button" onClick={() => shift(-1)} aria-label="Mês anterior" className="rounded-full p-2 hover:bg-muted"><ChevronLeft className="h-5 w-5" /></button>
-          <span className="min-w-36 text-center font-display text-lg font-bold">{monthName}</span>
-          <button type="button" onClick={() => shift(1)} disabled={month >= now.slice(0, 7)} aria-label="Próximo mês" className="rounded-full p-2 hover:bg-muted disabled:opacity-30"><ChevronRight className="h-5 w-5" /></button>
+      {/* A screen like the others: back arrow and title, the month switcher below (it used to be a page with an X). */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={closeCalendar} aria-label="Voltar" title="Voltar"
+            className="-ml-2 grid h-11 w-11 place-items-center rounded-full hover:bg-muted"><ArrowLeft className="h-5 w-5" /></button>
+          <h1 className="type-h1">Calendário</h1>
+        </div>
+        <div className="flex items-center justify-between gap-1 rounded-2xl surface-card p-1">
+          <button type="button" onClick={() => shift(-1)} aria-label="Mês anterior" className="grid h-11 w-11 place-items-center rounded-xl hover:bg-muted"><ChevronLeft className="h-5 w-5" /></button>
+          <span className="text-center font-display text-lg font-bold">{monthName}</span>
+          <button type="button" onClick={() => shift(1)} disabled={month >= now.slice(0, 7)} aria-label="Próximo mês" className="grid h-11 w-11 place-items-center rounded-xl hover:bg-muted disabled:opacity-30"><ChevronRight className="h-5 w-5" /></button>
         </div>
       </div>
 
-      <Link to="/semana" className="flex min-h-14 items-center justify-between gap-3 rounded-3xl surface-card px-5 py-3">
+      <Link to="/semana" className="flex min-h-14 items-center justify-between gap-3 rounded-2xl surface-card px-5 py-3">
         <span className="min-w-0">
           <span className="block font-bold">Resumo da semana</span>
           <span className="block text-xs text-muted-foreground">A semana comparada com a anterior, com comentário da IA</span>
         </span>
         <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
       </Link>
-      <Link to="/mes" search={{ m: month }} className="flex min-h-14 items-center justify-between gap-3 rounded-3xl surface-card px-5 py-3">
+      <Link to="/mes" search={{ m: month }} className="flex min-h-14 items-center justify-between gap-3 rounded-2xl surface-card px-5 py-3">
         <span className="min-w-0">
           <span className="block font-bold">Retrospectiva de {new Date(`${month}-01T12:00:00`).toLocaleDateString("pt-BR", { month: "long" })}</span>
           <span className="block text-xs text-muted-foreground">{month === now.slice(0, 7) ? "O mês até hoje, " : "O mês inteiro, "}comparado com o anterior, com os recordes</span>
@@ -178,7 +180,7 @@ function CalendarPage() {
         <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" />
       </Link>
 
-      <section className="rounded-3xl surface-card p-3 sm:p-5">
+      <section className="rounded-2xl surface-card p-3 sm:p-5">
         <div className="grid grid-cols-7 gap-1 text-center text-xs font-bold uppercase text-muted-foreground">
           {WEEK.map((w) => <div key={w} className="py-1">{w}</div>)}
         </div>
@@ -328,7 +330,7 @@ function CalendarPage() {
         </DialogContent>
       </Dialog>
 
-      <section className="rounded-3xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_70%)] p-6 shadow-sm">
+      <section className="rounded-2xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_70%)] p-6 shadow-sm">
         <h2 className="text-2xl font-bold">Resumo de {monthName.split(" ")[0]!.toLowerCase()}</h2>
         <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
           {summary.map(([label, value]) => (

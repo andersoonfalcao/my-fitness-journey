@@ -96,7 +96,7 @@ export function RecipesPanel({ mealLabel, planning = false, onAdd }: { mealLabel
         </ul>
       )}
       <button type="button" onClick={() => setDraft({ id: null, name: "", items: [], cooked: "", portions: "4" })}
-        className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-3xl border-2 border-dashed border-border px-4 py-3 text-sm font-bold text-muted-foreground hover:border-accent hover:text-foreground">
+        className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-border px-4 py-3 text-sm font-bold text-muted-foreground hover:border-accent hover:text-foreground">
         <Plus className="h-5 w-5" />Nova receita
       </button>
     </div>

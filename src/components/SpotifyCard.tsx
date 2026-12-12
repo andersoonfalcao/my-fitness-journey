@@ -34,7 +34,7 @@ export function SpotifyCard() {
   };
 
   return (
-    <section className="rounded-3xl surface-card p-6">
+    <section className="rounded-2xl surface-card p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h2 className="flex items-center gap-2 text-xl font-bold"><SpotifyLogo />Spotify</h2>

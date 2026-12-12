@@ -42,7 +42,7 @@ export function StravaCard() {
   };
 
   return (
-    <section className="rounded-3xl surface-card p-6">
+    <section className="rounded-2xl surface-card p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="flex items-center gap-2 text-xl font-bold"><StravaLogo />Strava</h2>

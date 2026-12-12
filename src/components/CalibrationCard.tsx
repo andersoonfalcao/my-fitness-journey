@@ -25,7 +25,7 @@ export function CalibrationCard({ profile }: { profile: Profile }) {
   };
 
   return (
-    <section className="space-y-3 rounded-3xl surface-card p-5">
+    <section className="space-y-3 rounded-2xl surface-card p-5">
       <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         <Gauge className="h-4 w-4 shrink-0 text-accent" aria-hidden />Gasto calibrado
       </div>
@@ -87,7 +87,7 @@ export function CalibrationNotice({ profile }: { profile: Profile }) {
   const c = useCalibration(profile);
   if (!c || !c.result.ready || !c.suggest || c.dismissed) return null;
   return (
-    <section className="flex items-start gap-3 rounded-3xl border border-brand-line bg-brand-soft p-4">
+    <section className="flex items-start gap-3 rounded-2xl border border-brand-line bg-brand-soft p-4">
       <Gauge className="mt-0.5 h-5 w-5 shrink-0 text-accent" aria-hidden />
       <Link to="/perfil" className="min-w-0 flex-1 text-sm">
         <b>Seu gasto real parece {fmt(c.result.tdee)} kcal/dia</b>, não {fmt(c.inUse)}. Toque para ver e ajustar a meta no Perfil.

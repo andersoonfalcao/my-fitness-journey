@@ -1,20 +1,24 @@
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
-import { Bell, CalendarDays, Dumbbell, Home, Moon, Plus, RefreshCw, Settings, Sparkles, Sun, TrendingUp, User, UserRound } from "lucide-react";
+import { Bell, Dumbbell, Flame, Home, Mic, Plus, RefreshCw, TrendingUp, User, UserRound, Utensils } from "lucide-react";
 import { ProgressBar, ProgressRing } from "@/components/ui/meter";
 import { EmptyState } from "@/components/ui/empty-state";
 import { buttonVariants } from "@/components/ui/button";
-import { useTheme } from "@/lib/theme";
 import { useEffect, useState, type ReactNode } from "react";
 import { readLive } from "@/lib/run-live";
 import { syncPush, useSettings } from "@/lib/push";
 import { NoticeList, useNoticeCount } from "@/components/NoticeCenter";
 import { QuickLog } from "@/components/QuickLog";
 import { CoachChat } from "@/components/CoachChat";
+import { useJourney } from "@/components/Achievements";
+import { LEVEL_XP } from "@/lib/journey";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { syncStrava } from "@/lib/strava";
 import { isIos, runHealthShortcut, useLastHealthSend } from "@/lib/health";
 import { KEYS, today, useLocal, type Profile } from "@/lib/store";
+
+/** Event that opens the coach chat from any screen. */
+export const OPEN_COACH = "forma:coach";
 
 /** Leaves the calendar back to the screen it was opened from (or Hoje when opened directly). */
 export function useCloseCalendar() {
@@ -23,25 +27,24 @@ export function useCloseCalendar() {
 }
 
 /** Header icon buttons: 44 px round targets, grey until their screen or panel is open. */
-// 40 px circles that still answer a 44 px touch (::after), so six fit beside the logo on a 360 px phone.
+// 40 px circles that still answer a 44 px touch (::after).
 const HEADER_ICON = "pressable relative grid h-10 w-10 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground after:absolute after:-inset-0.5 after:content-['']";
 
-/** Tab bar (phones and tablets): four screens around the "+", which opens the quick log. */
+/** Tab bar (phones and tablets): four screens around the coach button in the middle. */
 const TABS = [
   { to: "/", label: "Hoje", icon: Home },
   { to: "/treinos", label: "Treinos", icon: Dumbbell },
+  { to: "/alimentacao", label: "Comida", icon: Utensils },
   { to: "/evolucao", label: "Evolução", icon: TrendingUp },
-  { to: "/avisos", label: "Avisos", icon: Bell },
 ] as const;
 /** Top menu on wide screens: every main screen. */
 const MENU = [
   { to: "/", label: "Hoje" },
   { to: "/calendario", label: "Calendário" },
-  { to: "/alimentacao", label: "Alimentação" },
+  { to: "/alimentacao", label: "Comida" },
   { to: "/corpo", label: "Corpo" },
   { to: "/treinos", label: "Treinos" },
   { to: "/evolucao", label: "Evolução" },
-  { to: "/avisos", label: "Avisos" },
 ] as const;
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -59,21 +62,25 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Links like /alimentacao#agua: the section only exists once the account data loads, so wait for it a little.
   const { pathname, hash } = useLocation();
   const closeCalendar = useCloseCalendar();
-  const [theme, toggleTheme] = useTheme();
   const [coachOpen, setCoachOpen] = useState(false);
   const [logOpen, setLogOpen] = useState(false);
   const [profile] = useLocal<Profile | null>(KEYS.profile, null);
   const [probe, setProbe] = useState<HTMLDivElement | null>(null);
   const notices = useNoticeCount(probe);
   const badge = (to: string) => to === "/avisos" && notices > 0 && pathname !== "/avisos" ? notices : 0;
-  // Tapping the calendar (or the gear) again while it is open closes it.
+  // Tapping the calendar again while it is open closes it.
   const toggle = (to: string) => (event: { preventDefault: () => void }) => {
     if (pathname !== to) return;
     event.preventDefault();
     closeCalendar();
   };
   const toggleCalendar = toggle("/calendario");
-  const toggleSettings = toggle("/configuracoes");
+  // Any screen can open the coach (Hoje's mission card, for one) with window.dispatchEvent(new Event(OPEN_COACH)).
+  useEffect(() => {
+    const open = () => setCoachOpen(true);
+    window.addEventListener(OPEN_COACH, open);
+    return () => window.removeEventListener(OPEN_COACH, open);
+  }, []);
   useEffect(() => {
     if (!hash) return;
     let tries = 0;
@@ -123,105 +130,117 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
-      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 py-1.5 pl-4 pr-2 md:px-4">
-          <Link to="/" aria-label="forma, início" className="font-display text-2xl font-bold tracking-tight text-foreground">
+      <header className="sticky top-0 z-30 border-b border-border/70 bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
+        <div className="mx-auto flex max-w-6xl items-center gap-2 py-2 pl-4 pr-2 md:px-4">
+          <Link to="/" aria-label="forma, início" className="mr-2 hidden font-display text-2xl font-bold tracking-tight text-foreground lg:block">
             forma<span className="text-brand">.</span>
           </Link>
-          <nav className="hidden gap-1 lg:flex">
+          <JourneyBadge profile={profile} />
+          <nav className="hidden gap-0.5 lg:flex">
             {MENU.map((n) => (
               <Link
                 key={n.to}
                 to={n.to}
                 onClick={n.to === "/calendario" ? toggleCalendar : undefined}
                 activeOptions={{ exact: n.to === "/" }}
-                className="pressable rounded-full px-4 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
-                activeProps={{ className: "!bg-brand-soft !text-accent" }}
+                className="pressable rounded-xl px-3 py-2 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
+                activeProps={{ className: "!bg-brand-soft !text-foreground" }}
               >
                 {n.label}
-                {badge(n.to) > 0 && <span className="ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-warning px-1 text-xs font-bold text-on-warning tabular-nums">{badge(n.to)}</span>}
               </Link>
             ))}
           </nav>
-          <div className="flex items-center">
-            {/* Header icons are grey and turn emerald only while their screen or panel is open. */}
-            <button type="button" onClick={() => setCoachOpen(true)} aria-label="Pergunte ao forma" title="Pergunte ao forma" aria-expanded={coachOpen}
-              className={`${HEADER_ICON} ${coachOpen ? "!text-accent bg-brand-soft" : ""}`}>
-              <Sparkles className="h-[22px] w-[22px]" />
+          <div className="ml-auto flex shrink-0 items-center gap-0.5">
+            <StreakChip profile={profile} />
+            <button type="button" onClick={() => setCoachOpen(true)} aria-label="Pergunte ao coach" title="Pergunte ao coach" aria-expanded={coachOpen}
+              className={`${HEADER_ICON} hidden lg:grid ${coachOpen ? "!text-foreground bg-brand-soft" : ""}`}>
+              <Mic className="h-[22px] w-[22px]" />
             </button>
-            <RefreshButton />
-            <Link to="/calendario" onClick={toggleCalendar} aria-label={pathname === "/calendario" ? "Fechar calendário" : "Calendário"} className={`${HEADER_ICON} lg:hidden`} activeProps={{ className: "!text-accent bg-brand-soft" }}>
-              <CalendarDays className="h-[22px] w-[22px]" />
-            </Link>
-            <button type="button" onClick={toggleTheme} aria-pressed={theme === "dark"} aria-label={theme === "dark" ? "Desativar modo escuro" : "Ativar modo escuro"}
-              title={theme === "dark" ? "Modo claro" : "Modo escuro"} className={HEADER_ICON}>
-              {theme === "dark" ? <Sun className="h-[22px] w-[22px]" /> : <Moon className="h-[22px] w-[22px]" />}
+            <button type="button" onClick={() => setLogOpen(true)} aria-label="Registrar" title="Registrar" aria-expanded={logOpen}
+              className="pressable relative mx-0.5 grid h-10 w-10 place-items-center rounded-xl bg-primary text-primary-foreground shadow-[0_3px_0_var(--accent-step)] after:absolute after:-inset-0.5 after:content-['']">
+              <Plus className={`h-6 w-6 transition-transform duration-200 ${logOpen ? "rotate-45" : ""}`} strokeWidth={2.5} aria-hidden />
             </button>
-            <Link to="/configuracoes" onClick={toggleSettings} aria-label={pathname === "/configuracoes" ? "Fechar configurações" : "Configurações"} title="Configurações" className={HEADER_ICON} activeProps={{ className: "!text-accent bg-brand-soft" }}>
-              <Settings className="h-[22px] w-[22px]" />
+            <Link to="/avisos" aria-label={notices > 0 && pathname !== "/avisos" ? `Avisos, ${notices} ${notices === 1 ? "novo" : "novos"}` : "Avisos"} title="Avisos"
+              className={HEADER_ICON} activeProps={{ className: "!text-foreground bg-brand-soft" }}>
+              <Bell className="h-[22px] w-[22px]" />
+              {badge("/avisos") > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-warning px-1 text-xs font-bold leading-none text-on-warning ring-2 ring-background tabular-nums animate-pop">
+                  {badge("/avisos")}
+                </span>
+              )}
             </Link>
-            <Link to="/perfil" aria-label="Perfil" title="Perfil" className={`${HEADER_ICON} ml-0.5`} activeProps={{ className: "ring-2 ring-brand" }}>
-              <span className="grid h-8 w-8 place-items-center rounded-full bg-brand-soft font-display text-sm font-bold uppercase text-accent">{(profile?.name || "").trim().charAt(0) || <User className="h-4 w-4" />}</span>
+            <Link to="/perfil" aria-label="Perfil" title="Perfil" className={HEADER_ICON} activeProps={{ className: "ring-2 ring-foreground" }}>
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-surface-3 font-display text-sm font-bold uppercase text-foreground">{(profile?.name || "").trim().charAt(0) || <User className="h-4 w-4" />}</span>
             </Link>
           </div>
         </div>
       </header>
       <CoachChat open={coachOpen} onOpenChange={setCoachOpen} />
-      <main className="mx-auto max-w-5xl px-4 py-6">
+      <main className="mx-auto max-w-6xl px-4 pb-6 pt-4">
         {children}
       </main>
       {/* The notices live in Avisos; this hidden copy only counts them for the badge (fresh on every screen change). */}
       <div hidden aria-hidden key={pathname} ref={setProbe}>{pathname !== "/avisos" && <NoticeList profile={profile} />}</div>
-      <nav aria-label="Principal" className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-border/70 bg-card/90 backdrop-blur-xl backdrop-saturate-150 lg:hidden">
+      <nav aria-label="Principal" className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-border/70 bg-card/95 backdrop-blur-xl backdrop-saturate-150 lg:hidden">
         <div className="mx-auto grid max-w-md grid-cols-5 items-start px-1 pt-1.5">
-          {TABS.slice(0, 2).map((n: (typeof TABS)[number]) => (
-            <Link
-              key={n.to}
-              to={n.to}
-              activeOptions={{ exact: n.to === "/" }}
-              className="group flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground transition-colors duration-200"
-              activeProps={{ className: "!text-accent", "aria-current": "page" }}
-            >
-              <span className="relative grid h-8 w-14 place-items-center rounded-full transition-colors duration-200 group-aria-[current=page]:bg-brand-soft">
-                <n.icon className="h-[22px] w-[22px]" aria-hidden />
-                {badge(n.to) > 0 && (
-                  <span className="absolute right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-warning px-1 text-xs font-bold leading-none text-on-warning ring-2 ring-card tabular-nums animate-pop">
-                    {badge(n.to)}<span className="sr-only"> {badge(n.to) === 1 ? "aviso" : "avisos"}</span>
-                  </span>
-                )}
-              </span>
-              <span className="max-w-full truncate px-0.5">{n.label}</span>
-            </Link>
-          ))}
-          <div className="flex justify-center">
-            <button type="button" onClick={() => setLogOpen(true)} aria-label="Registrar" aria-expanded={logOpen}
-              className={`pressable -mt-5 grid h-14 w-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-lg ring-4 ring-background hover:bg-brand-hover ${["/alimentacao", "/corpo"].includes(pathname) ? "outline-2 outline-offset-2 outline-brand" : ""}`}>
-              <Plus className={`h-7 w-7 transition-transform duration-200 ${logOpen ? "rotate-45" : ""}`} strokeWidth={2.5} aria-hidden />
+          {TABS.slice(0, 2).map((n) => <TabLink key={n.to} {...n} />)}
+          <div className="flex flex-col items-center gap-1">
+            <button type="button" onClick={() => setCoachOpen(true)} aria-label="Pergunte ao coach" aria-expanded={coachOpen}
+              className="pressable -mt-5 grid h-14 w-14 place-items-center rounded-full bg-coach text-on-coach shadow-lg ring-4 ring-background dark:bg-brand dark:text-on-brand">
+              <Mic className="h-6 w-6" strokeWidth={2.25} aria-hidden />
             </button>
+            <span className="text-xs font-semibold text-foreground">Coach</span>
           </div>
-          {TABS.slice(2).map((n: (typeof TABS)[number]) => (
-            <Link
-              key={n.to}
-              to={n.to}
-              activeOptions={{ exact: n.to === "/" }}
-              className="group flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground transition-colors duration-200"
-              activeProps={{ className: "!text-accent", "aria-current": "page" }}
-            >
-              <span className="relative grid h-8 w-14 place-items-center rounded-full transition-colors duration-200 group-aria-[current=page]:bg-brand-soft">
-                <n.icon className="h-[22px] w-[22px]" aria-hidden />
-                {badge(n.to) > 0 && (
-                  <span className="absolute right-1 -top-1 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-warning px-1 text-xs font-bold leading-none text-on-warning ring-2 ring-card tabular-nums animate-pop">
-                    {badge(n.to)}<span className="sr-only"> {badge(n.to) === 1 ? "aviso" : "avisos"}</span>
-                  </span>
-                )}
-              </span>
-              <span className="max-w-full truncate px-0.5">{n.label}</span>
-            </Link>
-          ))}
+          {TABS.slice(2).map((n) => <TabLink key={n.to} {...n} />)}
         </div>
       </nav>
       <QuickLog open={logOpen} onOpenChange={setLogOpen} />
     </div>
+  );
+}
+
+function TabLink({ to, label, icon: Icon }: (typeof TABS)[number]) {
+  return (
+    <Link
+      to={to}
+      activeOptions={{ exact: to === "/" }}
+      className="group flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium text-muted-foreground transition-colors duration-200"
+      activeProps={{ className: "!font-semibold !text-foreground", "aria-current": "page" }}
+    >
+      <span className="relative grid h-8 w-14 place-items-center rounded-xl transition-colors duration-200 group-aria-[current=page]:bg-brand-soft">
+        <Icon className="h-[22px] w-[22px]" aria-hidden />
+      </span>
+      <span className="max-w-full truncate px-0.5">{label}</span>
+    </Link>
+  );
+}
+
+/** Level of the journey with its XP bar: the lime badge, the stage name and how far the next level is. */
+function JourneyBadge({ profile }: { profile: Profile | null }) {
+  const j = useJourney(profile);
+  const pct = Math.round((j.inLevel / LEVEL_XP) * 100);
+  return (
+    <Link to="/perfil" hash="jornada" aria-label={`Nível ${j.level}, ${j.name}: ${j.inLevel} de ${LEVEL_XP} XP`}
+      className="pressable flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-0.5 lg:flex-none xl:w-56">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-reward font-display text-lg font-extrabold text-on-reward">{j.ready ? j.level : "·"}</span>
+      <span className="min-w-0 flex-1 lg:hidden xl:block">
+        <span className="block truncate text-sm font-bold leading-tight">Nível {j.level} · {j.name}</span>
+        <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-surface-3"><span className="block h-full rounded-full bg-foreground transition-[width] duration-500" style={{ width: `${pct}%` }} /></span>
+        <span className="mt-0.5 block text-xs font-medium tabular-nums text-muted-foreground">{j.inLevel.toLocaleString("pt-BR")} / {LEVEL_XP.toLocaleString("pt-BR")} XP</span>
+      </span>
+    </Link>
+  );
+}
+
+/** Days in a row with something logged; hidden until there is one. */
+function StreakChip({ profile }: { profile: Profile | null }) {
+  const { streak: days } = useJourney(profile);
+  if (!days) return null;
+  return (
+    <span title={`${days} ${days === 1 ? "dia" : "dias"} seguidos registrando`} aria-label={`Sequência de ${days} ${days === 1 ? "dia" : "dias"}`}
+      className="mr-0.5 inline-flex h-8 items-center gap-1 rounded-full bg-warning/15 px-2.5 text-sm font-bold tabular-nums text-warning-text">
+      <Flame className="h-4 w-4" aria-hidden />{days}
+    </span>
   );
 }
 
@@ -261,7 +280,7 @@ export function NeedProfile() {
  * Next to the calendar, data only: on an iPhone whose Shortcut sent Health data this month or last month, runs it first
  * (Mi Band), then brings Strava's new activities. Screens update live; new versions come by themselves or in Configurações.
  */
-function RefreshButton() {
+export function RefreshButton() {
   const uid = useAuth().user?.uid;
   // Last month counts too: on the 1st this month is still empty and the Shortcut would never run again.
   const lastSend = useLastHealthSend(today());

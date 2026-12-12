@@ -45,7 +45,7 @@ export function SupplementsCard({ date }: { date: string }) {
   const untake = (s: Supplement) => setFoods((fs) => fs.filter((f) => !(f.date === date && f.suppId === s.id)));
 
   return (
-    <section id="suplementos" className="scroll-mt-24 rounded-3xl surface-card p-5">
+    <section id="suplementos" className="scroll-mt-24 rounded-2xl surface-card p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2">
           <Pill className="h-5 w-5 text-accent" />

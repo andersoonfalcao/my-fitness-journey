@@ -32,7 +32,7 @@ export function FastingCard() {
     const done = elapsed >= goalMs;
     const pct = Math.min(100, (elapsed / goalMs) * 100);
     return (
-      <section className={`rounded-3xl border-2 p-4 ${done ? "border-success bg-success/10" : "border-primary bg-card"}`}>
+      <section className={`rounded-2xl border-2 p-4 ${done ? "border-success bg-success/10" : "border-primary bg-card"}`}>
         <div className="flex items-center gap-3">
           <Hourglass className={`h-6 w-6 shrink-0 ${done ? "text-success-text" : "text-accent"}`} aria-hidden />
           <div className="min-w-0 flex-1">
@@ -60,7 +60,7 @@ export function FastingCard() {
   }
 
   return (
-    <details className="group rounded-3xl surface-card px-4 py-3">
+    <details className="group rounded-2xl surface-card px-4 py-3">
       <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 [&::-webkit-details-marker]:hidden">
         <Hourglass className="h-5 w-5 shrink-0 text-accent" aria-hidden />
         <span className="flex-1 font-bold">Jejum intermitente</span>

@@ -14,12 +14,12 @@ const H = 1350;
  * Keep these in step with styles.css.
  */
 export const SHARE_COLORS = {
-  bg: "#0f1115", tile: "#22262e", text: "#f2f4f7", mute: "#9aa3af", accent: "#10b981",
+  bg: "#0c0e10", tile: "#212529", text: "#eef1f3", mute: "#9ba4ad", accent: "#d8ff3e",
   protein: "#a78bfa", water: "#38bdf8", line: "rgba(242,244,247,0.12)",
 } as const;
 const C = SHARE_COLORS;
-const DISPLAY = '"Space Grotesk", system-ui, sans-serif';
-const BODY = 'Inter, system-ui, sans-serif';
+const DISPLAY = 'Rubik, system-ui, sans-serif';
+const BODY = '"DM Sans", system-ui, sans-serif';
 
 /** Background choices: the brand graphite, fitness photos (CC0, see assets/share-bg/FONTES.md), the user's own photo, or none. */
 export type Background = { id: string; label: string; kind: "brand" | "photo" | "transparent"; src?: string };

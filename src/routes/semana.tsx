@@ -103,7 +103,7 @@ function WeekPage() {
         <button type="button" onClick={() => go(7)} disabled={current} aria-label="Próxima semana" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-card disabled:opacity-30"><ChevronRight className="h-5 w-5" /></button>
       </div>
 
-      <section className="rounded-3xl surface-card p-4 sm:p-6">
+      <section className="rounded-2xl surface-card p-4 sm:p-6">
         <p className="mb-3 px-1 text-xs text-muted-foreground">
           {current
             ? `Semana em andamento (${week.days} de 7 dias), comparada com os mesmos dias da anterior: ${short(before.start)} a ${short(before.end)}.`
@@ -136,7 +136,7 @@ function WeekPage() {
         </div>
       </section>
 
-      <section className="space-y-3 rounded-3xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_70%)] p-6 shadow-sm">
+      <section className="space-y-3 rounded-2xl border border-brand-line bg-card bg-[linear-gradient(160deg,var(--accent-soft),transparent_70%)] p-6 shadow-sm">
         <div className="flex items-center gap-2"><Sparkles className="h-5 w-5 text-accent" /><h2 className="text-xl font-bold">Comentário da semana</h2></div>
         {review ? (
           <>
