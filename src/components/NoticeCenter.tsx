@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Profile } from "@/lib/store";
 import { PushNotice } from "@/components/PushNotice";
 import { WeightNotices } from "@/components/WeightInsights";
+import { DeloadCard } from "@/components/DeloadCard";
 import { TrainingInsights } from "@/components/TrainingInsights";
 import { CalibrationNotice } from "@/components/CalibrationCard";
 import { MeasuresNotice } from "@/components/WeekGoal";
@@ -21,6 +22,7 @@ export function NoticeList({ profile }: { profile: Profile | null }) {
         <>
           <AchievementWatcher profile={profile} />
           <WeightNotices profile={profile} />
+          <DeloadCard offerOnly />
           <TrainingInsights planned={profile.days} streakRow={false} />
           <CalibrationNotice profile={profile} />
           <MeasuresNotice />

@@ -8,6 +8,7 @@ import { addDays } from "@/lib/insights";
 import { achievements, ACHIEVEMENTS_KEY, type Achievement } from "@/lib/achievements";
 import type { FastRecord } from "@/lib/fasting";
 import type { Recipe } from "@/lib/recipes";
+import { MOBILITY_KEY, type MobilityLog } from "@/lib/mobility";
 import { foodXp, journey, JOURNEY_KEY, LEVEL_XP, streak, XP, type JourneyStore } from "@/lib/journey";
 
 const ICON: Record<string, typeof Trophy> = {
@@ -52,6 +53,7 @@ function useAchievements(profile: Profile | null) {
 export function useJourney(profile: Profile | null) {
   const a = useAchievements(profile);
   const [store, setStore, storeReady] = useLocal<JourneyStore>(JOURNEY_KEY, { food: {} });
+  const [mobility] = useLocal<MobilityLog>(MOBILITY_KEY, {});
   const date = today();
   const month = date.slice(0, 7);
   const before = monthBefore(date).slice(0, 7);
@@ -68,6 +70,7 @@ export function useJourney(profile: Profile | null) {
     weighIns: a.weights.length,
     food: { ...store.food, [before]: xpBefore, [month]: xpNow },
     achievementsWon: a.list.filter((x) => isWon(x, a.won)).length,
+    mobility: Object.values(mobility).reduce((n, phases) => n + phases.length, 0),
   });
   const active = new Set([...a.foodsNow, ...a.foodsBefore].map((f) => f.date).concat(a.weights.map((w) => w.date), a.trained));
   return { ...level, streak: streak(active, date), ready: a.ready && a.foodsReady };
@@ -188,7 +191,7 @@ export function JourneyCard({ profile }: { profile: Profile }) {
   const j = useJourney(profile);
   const rows: [string, number][] = [
     ["Treino de musculação", XP.workout], ["Dia de cardio", XP.cardio], ["Comida registrada no dia", XP.foodDay],
-    ["Dia com 3 refeições ou mais", XP.foodDay + XP.fullDay], ["Pesagem", XP.weighIn], ["Conquista", XP.achievement],
+    ["Dia com 3 refeições ou mais", XP.foodDay + XP.fullDay], ["Pesagem", XP.weighIn], ["Mobilidade ou alongamento", XP.mobility], ["Conquista", XP.achievement],
   ];
   return (
     <section id="jornada" className="scroll-mt-24 rounded-2xl surface-card p-5">

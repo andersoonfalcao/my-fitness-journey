@@ -395,3 +395,9 @@ export function photosFor(exerciseId: string): [string, string] | undefined {
   const end = id && fileUrl(`${id}-1.webp`);
   return start && end ? [start, end] : undefined;
 }
+
+/** Start and end photos of a free-exercise-db entry by its own id (mobility moves use these directly). */
+export function fedbPhotos(id: string): [string, string] | undefined {
+  const start = fileUrl(`${id}-0.webp`), end = fileUrl(`${id}-1.webp`);
+  return start && end ? [start, end] : undefined;
+}

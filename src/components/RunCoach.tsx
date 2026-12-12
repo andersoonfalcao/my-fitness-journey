@@ -9,12 +9,15 @@ import { Callout, Card, Eyebrow } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ProgressBar } from "@/components/ui/meter";
 import { useAuth } from "@/lib/auth";
+import type { Group } from "@/lib/exercises";
+import { deloadRuns, DELOAD_KEY, type Deload } from "@/lib/deload";
 import {
   addDays, baseWeeksFor, buildPlan, estimateVdot, fmtKm, formatPace, goalById, gpsDistance, isRun, matchWeek, mondayOf, moveWorkout, nextWorkout, pacesFor,
   planLength, recentWeeklyKm, RUN_GOALS, RUN_PLAN_KEY, segmentsOf, setWeekdays, vdotForPace, vdotOf, weekdaysFor, weekOf, ZONE_LABEL, zonePace,
   type Paces, type RunGoalId, type RunMatch, type RunPlanConfig, type RunSegment, type RunWeek, type RunWorkout, type Zone,
 } from "@/lib/running";
-import { SpotifyBar } from "@/components/SpotifyPlayer";
+import { MobilityButton } from "@/components/MobilityPlayer";
+import { AutoPlaylistRow, SpotifyBar, startWorkoutMusic } from "@/components/SpotifyPlayer";
 import { StravaActivityDialog } from "@/components/StravaActivityDialog";
 import { SPOTIFY_KEY, type SpotifyAuth } from "@/lib/spotify";
 import { stravaKey, syncStrava, type StravaActivity } from "@/lib/strava";
@@ -63,8 +66,10 @@ export function RunCoach() {
   const [finishedRuns, setFinishedRuns] = useLocal<Record<string, GuidedFinish>>(RUN_FINISHED_KEY, {});
   const t = today();
 
-  const plan = useMemo(() => (config ? buildPlan(config) : []), [config]);
   const paces = useMemo(() => pacesFor(config?.vdot ?? 33), [config?.vdot]);
+  // Semana leve: the runs inside it become easy and shorter.
+  const [deload] = useLocal<Deload | null>(DELOAD_KEY, null);
+  const plan = useMemo(() => (config ? deloadRuns(buildPlan(config), deload, paces) : []), [config, deload, paces]);
 
   // A guided run the phone closed in the background opens again where it was.
   const resumed = useRef(false);
@@ -324,6 +329,8 @@ function TodayView({ plan, runs, paces, onStart, onMove, finished, onNew, guided
   );
 }
 
+const RUN_GROUPS: Group[] = ["cardio", "panturrilha", "posterior"];
+
 function WorkoutCard({ workout, paces, isToday, onStart, onMove }: { workout: RunWorkout; paces: Paces; isToday: boolean; onStart: () => void; onMove: () => void }) {
   const range = workout.zone === "E" ? `${formatPace(paces.E)}–${formatPace(paces.easySlow)}` : workout.zone === "walk" ? "—" : formatPace(paces[workout.zone]);
   return (
@@ -350,6 +357,8 @@ function WorkoutCard({ workout, paces, isToday, onStart, onMove }: { workout: Ru
         ))}
       </ol>
       <p className="mt-2 rounded-2xl bg-muted px-3 py-2.5 text-sm text-muted-foreground"><b className="text-foreground">Por quê:</b> {workout.why}</p>
+      {isToday && <MobilityButton phase="antes" groups={RUN_GROUPS} className="mt-3" />}
+      {isToday && <AutoPlaylistRow kind="run" compact className="mt-2" />}
       {isToday && <Button className="mt-3 w-full" size="lg" onClick={onStart}><Play /> Correr agora</Button>}
       {!isToday && <Button variant="outline" className="mt-3 w-full" onClick={onMove}><CalendarClock /> Correr em outro dia</Button>}
     </Card>
@@ -687,6 +696,7 @@ type Fix = { lat: number; lng: number; t: number };
  * Nothing is saved here: the run recorded on Strava is what marks the workout as done.
  */
 function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }: { workout: RunWorkout; paces: Paces; vdot: number; initial: LiveRun | null; onClose: () => void; onFinish: (r: GuidedFinish) => void; onPaces: (vdot: number) => void }) {
+  const uid = useAuth().user?.uid;
   // Treadmill: no GPS, so distance steps become time at the target pace, and the target is shown as belt speed.
   const [treadmill, setTreadmill] = useState(() => { if (initial) return initial.treadmill; try { return localStorage.getItem(TREADMILL_KEY) === "1"; } catch { return false; } });
   // Paces the person set during the run, per zone (s/km): they replace the plan's target for every step of that zone.
@@ -935,7 +945,7 @@ function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }
     const at = Date.now();
     setResumedAt(at);
     setNow(at);
-    if (total === 0) cue(seg);
+    if (total === 0) { cue(seg); startWorkoutMusic(uid, "run"); }
   }
 
   const remaining = seg ? (seg.seconds ? `${clock(Math.max(0, seg.seconds - elapsed))}` : seg.meters ? distanceLeft(seg.meters - meters) : "") : "";

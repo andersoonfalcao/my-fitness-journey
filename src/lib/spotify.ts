@@ -202,3 +202,21 @@ export async function searchSpotify(uid: string, q: string): Promise<Collection[
     .map((a): Collection => ({ uri: a.uri, name: a.name, subtitle: `Álbum · ${a.artists?.map((x) => x.name).join(", ") ?? ""}`, image: smallest(a.images), kind: "album" }));
   return [...playlists, ...albums];
 }
+
+/** Playlists that start by themselves: one for the gym workout, one for runs (`forma.spotify.auto`). */
+export const SPOTIFY_AUTO_KEY = "forma.spotify.auto";
+export type AutoKind = "strength" | "run";
+export type AutoPlaylists = Partial<Record<AutoKind, Collection | null>>;
+
+/**
+ * Starts the playlist chosen for this kind of workout, when there is one. Returns its name, or null when
+ * none was chosen. Errors (no device, no Premium) are thrown for the caller to show without stopping the workout.
+ */
+export async function autoPlay(uid: string, kind: AutoKind): Promise<string | null> {
+  const auth = await readCloudOnce<SpotifyAuth | null>(uid, SPOTIFY_KEY, null);
+  if (!auth?.refresh) return null;
+  const chosen = (await readCloudOnce<AutoPlaylists | null>(uid, SPOTIFY_AUTO_KEY, null))?.[kind];
+  if (!chosen) return null;
+  await playContext(uid, chosen.uri);
+  return chosen.name;
+}
