@@ -8,6 +8,7 @@ import { today } from "@/lib/store";
 import { useCloseCalendar } from "@/components/AppShell";
 import { HealthPanel } from "@/components/HealthPanel";
 import { BackupPanel } from "@/components/BackupPanel";
+import { AiShield, ErrorsPanel } from "@/components/AppHealthPanel";
 import { InvitesPanel } from "@/components/InvitesPanel";
 import { NotificationSettings, ReminderSettings, RestSetting } from "@/components/SettingsPanel";
 import { useThemePreference } from "@/lib/theme";
@@ -41,10 +42,16 @@ type GroupId = (typeof GROUPS)[number]["id"];
 const OPEN_KEY = "forma.config.open";
 const Open = createContext<{ open: Set<GroupId>; toggle: (id: GroupId) => void }>({ open: new Set(), toggle: () => {} });
 
+/** Links to a section (a notice opens /configuracoes#erros) open the category that holds it. */
+const HASH_GROUP: Record<string, GroupId> = { "#erros": "sobre", "#backup": "conta" };
+
 function loadOpen(): Set<GroupId> {
   try {
     const saved = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]") as unknown;
-    return new Set(Array.isArray(saved) ? (saved as GroupId[]).filter((id) => GROUPS.some((g) => g.id === id)) : []);
+    const open = new Set(Array.isArray(saved) ? (saved as GroupId[]).filter((id) => GROUPS.some((g) => g.id === id)) : []);
+    const fromHash = typeof window !== "undefined" ? HASH_GROUP[window.location.hash] : undefined;
+    if (fromHash) open.add(fromHash);
+    return open;
   } catch {
     return new Set();
   }
@@ -147,6 +154,8 @@ function ConfiguracoesPage() {
 
       <Group id="sobre">
         <AppVersion />
+        <AiShield />
+        {isAdmin && <ErrorsPanel />}
       </Group>
     </div>
     </Open.Provider>

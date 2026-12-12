@@ -4,7 +4,8 @@ import { cardioKey, joinCardio, type CardioRecord } from "./cardio";
 import type { StravaActivity } from "./strava-types";
 
 // Cloudflare Worker that holds the Strava tokens (strava-worker/). Public client id; the secret stays there.
-export const STRAVA_WORKER = "https://forma-strava.newave.workers.dev";
+export { STRAVA_WORKER } from "./strava-types";
+import { STRAVA_WORKER } from "./strava-types";
 const STRAVA_CLIENT_ID = "284730";
 
 export type { StravaActivity } from "./strava-types";

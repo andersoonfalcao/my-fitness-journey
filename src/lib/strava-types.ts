@@ -2,6 +2,9 @@
 // running coach and the Worker, can use it without pulling in the browser app.
 import type { CardioRecord } from "./cardio-core";
 
+/** The app's Cloudflare Worker (strava-worker/): Strava, Health, notifications, backup and error reports. */
+export const STRAVA_WORKER = "https://forma-strava.newave.workers.dev";
+
 export type StravaActivity = {
   id: number;
   name: string;

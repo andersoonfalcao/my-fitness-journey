@@ -6,6 +6,7 @@ import { pushRoute, runDaily, type NotifyEnv } from "./notify";
 import { healthKeyRoute, ingestHealth } from "./health";
 import { backupRoute, runBackups } from "./backup";
 import { runSmart } from "./smart";
+import { errorsRoute } from "./errors";
 import { ensureWebhook, handleEvent, linkAthlete, toAppActivity, unlinkAthlete, webhookChallenge, type StravaApiActivity, type StravaEnv, type StravaEvent } from "./strava-webhook";
 
 export { RestTimer } from "./notify";
@@ -50,7 +51,11 @@ const INVITE_CACHE_S = 600;
  */
 async function invited(env: Env, caller: Caller) {
   if (!caller.email || !caller.verified) return false;
-  if (caller.email === env.ADMIN_EMAIL) return true;
+  if (caller.email === env.ADMIN_EMAIL) {
+    // Remembered so error notices know whose devices to reach.
+    if ((await env.TOKENS.get("admin:uid")) !== caller.uid) await env.TOKENS.put("admin:uid", caller.uid);
+    return true;
+  }
   if (await env.TOKENS.get(`inv:${caller.uid}`)) return true;
   const res = await fetch(
     `https://firestore.googleapis.com/v1/projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/invites/${encodeURIComponent(caller.email)}`,
@@ -136,6 +141,8 @@ export default {
     try {
       const pushed = await pushRoute(path, request, env, uid);
       if (pushed) return json(pushed[0], pushed[1], headers);
+      const errors = await errorsRoute(path, request, env, caller, caller.email === env.ADMIN_EMAIL && caller.verified);
+      if (errors) return json(errors[0], errors[1], headers);
       const backup = await backupRoute(path, request, env, uid);
       if (typeof backup === "string") return new Response(backup, { headers: { "Content-Type": "application/json", ...headers } });
       if (backup) return json(backup[0], backup[1], headers);

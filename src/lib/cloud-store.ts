@@ -1,6 +1,7 @@
 import { doc, getDoc, onSnapshot, serverTimestamp, setDoc, writeBatch } from "firebase/firestore";
 import { toast } from "sonner";
 import { db } from "./firebase";
+import { reportError } from "./error-report";
 
 // Each key of the old localStorage store is one Firestore document: users/{uid}/data/{key} = { json }.
 // Values are stored as a JSON string so any shape (nested arrays, undefined fields) round-trips unchanged.
@@ -61,6 +62,7 @@ let lastSaveError = 0;
  */
 function reportSaveError(error: unknown) {
   console.error("forma: falha ao salvar", error);
+  reportError(error, "salvar");
   if (Date.now() - lastSaveError < 10_000) return;
   lastSaveError = Date.now();
   toast.error("Não foi possível salvar na nuvem", { description: "O último registro pode não ter sido guardado. Recarregue o app e confira." });
