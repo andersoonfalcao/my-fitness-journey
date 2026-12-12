@@ -145,7 +145,7 @@ export function DayTimeline({ foods, weights, waterMl, waterTarget, onWater }: {
             {m.items.length > 0 ? (
               <Box to="/alimentacao" hash="refeicoes" title={m.label} value={`${m.kcal.toLocaleString("pt-BR")} kcal`} sub={m.items.map((f) => f.name).join(", ")} />
             ) : (
-              <Slot to="/alimentacao" hash="registrar" title={m.label} xp={m.slot === firstEmpty ? XP.foodDay : undefined} />
+              <Slot to="/alimentacao" hash="registrar" meal={m.slot} title={m.label} xp={m.slot === firstEmpty ? XP.foodDay : undefined} />
             )}
           </Row>
         ))}
@@ -189,9 +189,9 @@ function Box({ to, hash, title, value, sub }: { to: "/corpo" | "/alimentacao"; h
   );
 }
 
-function Slot({ to, hash, title, xp }: { to: "/corpo" | "/alimentacao"; hash: string; title: string; xp?: number | undefined }) {
+function Slot({ to, hash, meal, title, xp }: { to: "/corpo" | "/alimentacao"; hash: string; meal?: MealType; title: string; xp?: number | undefined }) {
   return (
-    <Link to={to} hash={hash} className="pressable flex min-h-14 items-center gap-2 rounded-2xl border-2 border-dashed border-line-strong px-4 py-2.5 hover:border-foreground">
+    <Link to={to} hash={hash} {...(meal ? { search: { refeicao: meal } } : {})} className="pressable flex min-h-14 items-center gap-2 rounded-2xl border-2 border-dashed border-line-strong px-4 py-2.5 hover:border-foreground">
       <span className="flex-1 font-semibold leading-tight">{title}</span>
       <span className="inline-flex items-center gap-1 text-sm font-semibold text-muted-foreground"><Plus className="h-4 w-4" aria-hidden />registrar</span>
       {xp ? <span className="rounded-md bg-reward px-1.5 py-0.5 text-xs font-bold text-on-reward">+{xp} XP</span> : null}

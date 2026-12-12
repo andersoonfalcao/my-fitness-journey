@@ -23,6 +23,7 @@ import {
   waterKey,
   type DayRecord,
   type FoodEntry,
+  type MealType,
   type Profile,
   type WaterLog,
   type WeightEntry,
@@ -53,7 +54,9 @@ export function DayClose({ profile, date, embedded = false }: { profile: Profile
   const t = targets(profile, date);
   const eaten = foods.filter((f) => f.date === date);
   const meals = eaten.filter((f) => mealSlot(f));
-  const missingMeals = MEAL_NAMES.filter(([m]) => !meals.some((f) => mealSlot(f) === m)).map(([, label]) => label);
+  const missingSlots = MEAL_NAMES.filter(([m]) => !meals.some((f) => mealSlot(f) === m));
+  const missingMeals = missingSlots.map(([, label]) => label);
+  const firstMissing = missingSlots[0]?.[0];
   const supplementsTaken = new Set(eaten.map((f) => f.suppId).filter(Boolean));
   const supplementsDone = routine.filter((s) => supplementsTaken.has(s.id)).length;
   const kcal = Math.round(eaten.reduce((s, f) => s + f.kcal, 0));
@@ -85,14 +88,14 @@ export function DayClose({ profile, date, embedded = false }: { profile: Profile
 
   // Each item opens its section: where to fill it in while missing, where to see it once done.
   // A past day opens food and weight on that day (?dia=); workouts can't be logged afterwards, so they open the history.
-  type Target = { to: "/alimentacao" | "/treinos" | "/corpo"; hash?: string; history?: true; evolution?: true };
+  type Target = { to: "/alimentacao" | "/treinos" | "/corpo"; hash?: string; history?: true; evolution?: true; meal?: MealType };
   const searchOf = (target: Target) => {
     const dia = !isToday && target.to !== "/treinos" && !target.evolution ? { dia: date } : {};
-    return target.history ? { aba: "historico" as const } : target.evolution ? { aba: "evolucao" as const } : dia;
+    return target.history ? { aba: "historico" as const } : target.evolution ? { aba: "evolucao" as const } : { ...dia, ...(target.meal ? { refeicao: target.meal } : {}) };
   };
   const checks: [string, boolean, string, Target][] = [
     // Complete only with all four meals logged, and the water target fully reached.
-    ["Refeições", missingMeals.length === 0, meals.length ? `${kcal.toLocaleString("pt-BR")} de ${t.kcal.toLocaleString("pt-BR")} kcal · proteína ${protein}/${t.protein} g${missingMeals.length ? ` · falta: ${missingMeals.join(", ")}` : ""}` : "nada registrado", { to: "/alimentacao", hash: missingMeals.length ? "registrar" : "refeicoes" }],
+    ["Refeições", missingMeals.length === 0, meals.length ? `${kcal.toLocaleString("pt-BR")} de ${t.kcal.toLocaleString("pt-BR")} kcal · proteína ${protein}/${t.protein} g${missingMeals.length ? ` · falta: ${missingMeals.join(", ")}` : ""}` : "nada registrado", firstMissing ? { to: "/alimentacao", hash: "registrar", meal: firstMissing } : { to: "/alimentacao", hash: "refeicoes" }],
     ["Água", waterMl >= t.waterMl, `${num(waterMl / 1000)} de ${num(t.waterMl / 1000)} L`, { to: "/alimentacao", hash: "agua" }],
     ["Treino", trained, lifted ? "concluído" : trained ? `cardio concluído: ${[...new Set(cardioDone)].join(", ")}` : `sem treino concluído ${isToday ? "hoje" : "neste dia"}`, trained || !isToday ? { to: "/treinos", history: true } : { to: "/treinos" }],
     ["Peso", weighed, weighed ? `${fmtKg(weights.find((w) => w.date === date)!.kg)} kg` : "não registrado (opcional)", weighed ? { to: "/corpo", hash: "evolucao", evolution: true } : { to: "/corpo", hash: "pesagem" }],

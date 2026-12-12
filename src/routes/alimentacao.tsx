@@ -9,7 +9,7 @@ import { CalendarClock, Camera, Check, Plus, Utensils, ChefHat, ChevronDown, Pen
 import { QuickMeals } from "@/components/QuickMeals";
 import { asItem, FAV_MEALS_KEY, frequentFoods, type FavItem, type FavMeal } from "@/lib/quick-foods";
 import { toast } from "sonner";
-import { foodsKey, KEYS, plannedKey, searchDay, targets, today, uid, useLocal, type FoodEntry, type MealType, type Profile } from "@/lib/store";
+import { foodsKey, KEYS, mealNow, plannedKey, searchDay, searchMeal, targets, today, uid, useLocal, type FoodEntry, type MealType, type Profile } from "@/lib/store";
 import { searchFoods, type Food } from "@/lib/foods";
 import { estimateFood } from "@/lib/ai-food";
 import { WaterCard } from "@/components/WaterCard";
@@ -36,9 +36,11 @@ export const Route = createFileRoute("/alimentacao")({
   }),
   // ?aba=historico opens the history (7-day macros and past days); the default tab is for logging the day.
   // ?dia=YYYY-MM-DD opens the log on that day (the Calendário's "preencher").
-  validateSearch: (search: Record<string, unknown>): { aba?: "historico"; dia?: string } => {
+  // ?refeicao=cafe|almoco|lanche|jantar opens the add sheet on that meal (the Jornada's "registrar").
+  validateSearch: (search: Record<string, unknown>): { aba?: "historico"; dia?: string; refeicao?: MealType } => {
     const dia = searchDay(search["dia"]);
-    return { ...(search["aba"] === "historico" ? { aba: "historico" as const } : {}), ...(dia ? { dia } : {}) };
+    const refeicao = searchMeal(search["refeicao"]);
+    return { ...(search["aba"] === "historico" ? { aba: "historico" as const } : {}), ...(dia ? { dia } : {}), ...(refeicao ? { refeicao } : {}) };
   },
   component: FoodPage,
 });
@@ -82,14 +84,14 @@ const monthBefore = (date: string) => {
 };
 
 function FoodPage() {
-  const { aba: tab = "hoje", dia } = Route.useSearch();
+  const { aba: tab = "hoje", dia, refeicao } = Route.useSearch();
   const navigate = useNavigate();
   const [profile, , ready] = useLocal<Profile | null>(KEYS.profile, null);
   const [date, setDate] = useState(dia ?? today());
   const [foods, setFoods] = useLocal<FoodEntry[]>(foodsKey(date), []);
   const [prevMonthFoods] = useLocal<FoodEntry[]>(foodsKey(monthBefore(date)), []);
   const [, setFavs] = useLocal<FavMeal[]>(FAV_MEALS_KEY, []);
-  const [meal, setMeal] = useState<MealType>("almoco");
+  const [meal, setMeal] = useState<MealType>(() => refeicao ?? mealNow());
   const [mode, setMode] = useState<"busca" | "produto" | "ia" | "receita">("busca");
   const [q, setQ] = useState("");
   const [sel, setSel] = useState<Food | null>(null);
@@ -103,9 +105,13 @@ function FoodPage() {
   // Adding food happens in a sheet over the day: opened by a meal's "+", the bar at the bottom or a #registrar link.
   const [adding, setAdding] = useState(false);
   const { hash } = useLocation();
-  useEffect(() => { if (hash === "registrar") setAdding(true); }, [hash]);
+  useEffect(() => {
+    if (hash !== "registrar") return;
+    setMeal(refeicao ?? mealNow());
+    setAdding(true);
+  }, [hash, refeicao]);
   const openAdd = (m?: MealType, how?: "busca" | "ia") => {
-    if (m) setMeal(m);
+    setMeal(m ?? mealNow());
     if (how) setMode(how);
     setAdding(true);
   };
