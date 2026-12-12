@@ -15,10 +15,12 @@ import { ProgressBar } from "@/components/ui/meter";
 const WEEKDAY = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
 
 /** Monday to Sunday of this week: today filled, days with something logged ticked, training days dotted. */
-export function DayStrip({ active, trainingDays, selected, onPick, calendarLink = true }: {
+export function DayStrip({ active, trainingDays, selected, onPick, calendarLink = true, extra }: {
   active: Set<string>; trainingDays: number[];
   /** With onPick the days are buttons that choose the day shown (Comida); without it they open the Calendário. */
   selected?: string; onPick?: (day: string) => void; calendarLink?: boolean;
+  /** Shown at the left of the Calendário link row (Hoje puts the refresh button there on phones). */
+  extra?: ReactNode;
 }) {
   const date = today();
   const monday = weekStart(selected ?? date);
@@ -51,7 +53,7 @@ export function DayStrip({ active, trainingDays, selected, onPick, calendarLink 
           );
         })}
       </ol>
-      {calendarLink && <div className="mt-2 flex justify-end">
+      {calendarLink && <div className="mt-2 flex items-center justify-end">{extra && <div className="mr-auto">{extra}</div>}
         <Link to="/calendario" className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-muted-foreground hover:text-foreground">
           <CalendarDays className="h-4 w-4" aria-hidden />Calendário<ChevronRight className="h-4 w-4" aria-hidden />
         </Link>

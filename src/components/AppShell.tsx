@@ -1,6 +1,6 @@
 import { FirstSteps, useSetupOpen } from "@/components/FirstSteps";
 import { Link, useLocation, useNavigate, useRouter } from "@tanstack/react-router";
-import { Bell, CalendarDays, Dumbbell, Flame, Home, Mic, Moon, Plus, RefreshCw, Settings, Sun, TrendingUp, User, UserRound, Utensils } from "lucide-react";
+import { Bell, CalendarDays, ChevronLeft, ChevronRight, Zap, Dumbbell, Flame, Home, Mic, Moon, Plus, RefreshCw, Settings, Sun, TrendingUp, User, UserRound, Utensils } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useTheme } from "@/lib/theme";
 import { ProgressBar, ProgressRing } from "@/components/ui/meter";
@@ -137,7 +137,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-screen pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
       <header className="sticky top-0 z-30 border-b border-border/70 bg-background/90 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
-        <div className="mx-auto flex max-w-6xl items-center gap-2 py-2 pl-4 pr-2 md:px-4">
+        <MobileHeader profile={profile} notices={badge("/avisos")} noticesLabel={notices > 0 && pathname !== "/avisos" ? `Avisos, ${notices} ${notices === 1 ? "novo" : "novos"}` : "Avisos"}
+          accountActive={["/perfil", "/configuracoes"].includes(pathname)} onLog={() => setLogOpen(true)} logOpen={logOpen} />
+        <div className="mx-auto hidden max-w-6xl items-center gap-2 py-2 pl-4 pr-2 md:px-4 lg:flex">
           <Link to="/" aria-label="forma, início" className="mr-2 hidden font-display text-2xl font-bold tracking-tight text-foreground lg:block">
             forma<span className="text-brand">.</span>
           </Link>
@@ -261,15 +263,24 @@ function HeaderShortcuts() {
  * The avatar opens the account menu: Perfil, Configurações and the theme, one tap away from any screen
  * (Configurações had moved into Perfil and was hard to find).
  */
-function AccountMenu({ profile, active }: { profile: Profile | null; active: boolean }) {
+function AccountMenu({ profile, active, ring = false }: { profile: Profile | null; active: boolean; ring?: boolean }) {
   const [theme, toggleTheme] = useTheme();
+  const j = useJourney(profile);
   const navigate = useNavigate();
   const item = "flex min-h-11 cursor-pointer items-center gap-3 rounded-xl px-3 text-[0.9375rem] font-semibold";
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger aria-label="Conta: perfil, configurações e tema" title="Conta" className={`${HEADER_ICON} ${active ? "ring-2 ring-foreground" : ""}`}>
-        <span className="grid h-8 w-8 place-items-center rounded-full bg-surface-3 font-display text-sm font-bold uppercase text-foreground">{(profile?.name || "").trim().charAt(0) || <User className="h-4 w-4" />}</span>
-      </DropdownMenuTrigger>
+      {ring ? (
+        <DropdownMenuTrigger aria-label={`Conta: perfil e configurações. Nível ${j.level}`} title="Conta"
+          className="pressable relative grid h-11 w-11 shrink-0 place-items-center rounded-full" style={{ background: `conic-gradient(var(--foreground) ${Math.round((j.inLevel / LEVEL_XP) * 100)}%, var(--surface-3) 0)` }}>
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-surface-3 font-display text-base font-bold uppercase text-foreground ring-2 ring-background">{(profile?.name || "").trim().charAt(0) || <User className="h-4 w-4" />}</span>
+          <span className="absolute -bottom-1 -right-1.5 rounded-md bg-reward px-1.5 font-display text-xs font-extrabold leading-[18px] text-on-reward ring-2 ring-background">{j.ready ? j.level : "·"}</span>
+        </DropdownMenuTrigger>
+      ) : (
+        <DropdownMenuTrigger aria-label="Conta: perfil, configurações e tema" title="Conta" className={`${HEADER_ICON} ${active ? "ring-2 ring-foreground" : ""}`}>
+          <span className="grid h-8 w-8 place-items-center rounded-full bg-surface-3 font-display text-sm font-bold uppercase text-foreground">{(profile?.name || "").trim().charAt(0) || <User className="h-4 w-4" />}</span>
+        </DropdownMenuTrigger>
+      )}
       <DropdownMenuContent align="end" sideOffset={8} className="w-60 rounded-2xl p-1.5">
         <DropdownMenuItem className={item} onSelect={() => void navigate({ to: "/perfil" })}><UserRound className="h-5 w-5" />Meu perfil</DropdownMenuItem>
         <DropdownMenuItem className={item} onSelect={() => void navigate({ to: "/configuracoes" })}><Settings className="h-5 w-5" />Configurações</DropdownMenuItem>
@@ -279,6 +290,66 @@ function AccountMenu({ profile, active }: { profile: Profile | null; active: boo
         <DropdownMenuItem className={item} onSelect={() => void navigate({ to: "/calendario" })}><CalendarDays className="h-5 w-5" />Calendário</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Today's date as the header title: tap opens the Calendário, the left arrow opens yesterday there (no future days). */
+function DayPill() {
+  const now = new Date();
+  const y = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  const yesterday = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, "0")}-${String(y.getDate()).padStart(2, "0")}`;
+  const label = now.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "");
+  const arrow = "grid h-8 w-8 place-items-center rounded-full text-muted-foreground";
+  return (
+    <div className="flex items-center rounded-full border border-border bg-card p-0.5 shadow-sm">
+      <Link to="/calendario" search={{ dia: yesterday }} aria-label="Ver ontem no calendário" className={`pressable ${arrow} hover:bg-muted`}><ChevronLeft className="h-4 w-4" /></Link>
+      <Link to="/calendario" aria-label={`Hoje, ${label}. Abrir o calendário`} className="pressable flex min-w-[6.5rem] flex-col items-center px-2 leading-tight">
+        <span className="font-display text-base font-extrabold">Hoje</span>
+        <span className="flex items-center gap-1 text-[11px] font-medium text-muted-foreground">{label}<CalendarDays className="h-3 w-3" aria-hidden /></span>
+      </Link>
+      <span className={`${arrow} opacity-30`} aria-hidden><ChevronRight className="h-4 w-4" /></span>
+    </div>
+  );
+}
+
+/**
+ * Phone header, "Data no centro" (chosen 2026-12-12): you with the level ring (account menu) · today's date (Calendário) · Avisos;
+ * a thin line under it with the streak and XP (→ Evolução) and Modo escuro, Ajustes and Registrar.
+ */
+function MobileHeader({ profile, notices, noticesLabel, accountActive, onLog, logOpen }: {
+  profile: Profile | null; notices: number; noticesLabel: string; accountActive: boolean; onLog: () => void; logOpen: boolean;
+}) {
+  const j = useJourney(profile);
+  const [theme, toggleTheme] = useTheme();
+  const dark = theme === "dark";
+  const chip = "pressable inline-flex h-7 items-center gap-1 rounded-full border border-border bg-card px-2.5 text-xs font-bold tabular-nums";
+  const mini = "pressable relative grid h-8 w-8 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground after:absolute after:-inset-1.5 after:content-['']";
+  return (
+    <div className="mx-auto max-w-6xl px-3 lg:hidden">
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center py-2">
+        <div className="justify-self-start"><AccountMenu profile={profile} active={accountActive} ring /></div>
+        <DayPill />
+        <Link to="/avisos" aria-label={noticesLabel} title="Avisos" className={`${HEADER_ICON} justify-self-end`} activeProps={{ className: "!text-foreground bg-brand-soft" }}>
+          <Bell className="h-[22px] w-[22px]" />
+          {notices > 0 && (
+            <span className="absolute -right-0.5 -top-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-warning px-1 text-xs font-bold leading-none text-on-warning ring-2 ring-background tabular-nums animate-pop">{notices}</span>
+          )}
+        </Link>
+      </div>
+      <div className="flex items-center gap-1.5 pb-2">
+        {j.streak > 0 && <Link to="/evolucao" hash="jornada" className={`${chip} text-warning-text`} aria-label={`Sequência de ${j.streak} ${j.streak === 1 ? "dia" : "dias"}`}><Flame className="h-3.5 w-3.5" aria-hidden />{j.streak} {j.streak === 1 ? "dia" : "dias"}</Link>}
+        <Link to="/evolucao" hash="jornada" className={chip} aria-label={`Nível ${j.level}: ${j.inLevel} de ${LEVEL_XP} XP`}><Zap className="h-3.5 w-3.5" aria-hidden />{j.inLevel.toLocaleString("pt-BR")} / {LEVEL_XP.toLocaleString("pt-BR")} XP</Link>
+        <span className="flex-1" />
+        <button type="button" onClick={toggleTheme} aria-pressed={dark} aria-label={dark ? "Mudar para o modo claro" : "Mudar para o modo escuro"} title={dark ? "Modo claro" : "Modo escuro"} className={mini}>
+          {dark ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+        </button>
+        <Link to="/configuracoes" aria-label="Ajustes" title="Ajustes" className={mini} activeProps={{ className: "!text-foreground bg-brand-soft" }}><Settings className="h-[18px] w-[18px]" /></Link>
+        <button type="button" onClick={onLog} aria-label="Registrar" title="Registrar" aria-expanded={logOpen}
+          className="pressable relative ml-0.5 grid h-8 w-8 place-items-center rounded-[10px] bg-primary text-primary-foreground shadow-[0_2px_0_var(--accent-step)] after:absolute after:-inset-1.5 after:content-['']">
+          <Plus className={`h-5 w-5 transition-transform duration-200 ${logOpen ? "rotate-45" : ""}`} strokeWidth={2.5} aria-hidden />
+        </button>
+      </div>
+    </div>
   );
 }
 
