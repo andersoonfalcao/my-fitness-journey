@@ -158,6 +158,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </nav>
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
             <StreakChip profile={profile} />
+            <HeaderShortcuts />
             <button type="button" onClick={() => setCoachOpen(true)} aria-label="Pergunte ao coach" title="Pergunte ao coach" aria-expanded={coachOpen}
               className={`${HEADER_ICON} hidden lg:grid ${coachOpen ? "!text-foreground bg-brand-soft" : ""}`}>
               <Mic className="h-[22px] w-[22px]" />
@@ -223,16 +224,36 @@ function TabLink({ to, label, icon: Icon }: (typeof TABS)[number]) {
 function JourneyBadge({ profile }: { profile: Profile | null }) {
   const j = useJourney(profile);
   const pct = Math.round((j.inLevel / LEVEL_XP) * 100);
+  // Compact on phones (the level square with its XP bar inside) so the shortcuts fit beside it.
   return (
-    <Link to="/evolucao" hash="jornada" aria-label={`Nível ${j.level}, ${j.name}: ${j.inLevel} de ${LEVEL_XP} XP`}
-      className="pressable flex min-w-0 flex-1 items-center gap-2.5 rounded-xl py-0.5 lg:flex-none xl:w-56">
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-reward font-display text-lg font-extrabold text-on-reward">{j.ready ? j.level : "·"}</span>
-      <span className="min-w-0 flex-1 lg:hidden xl:block">
+    <Link to="/evolucao" hash="jornada" aria-label={`Nível ${j.level}, ${j.name}: ${j.inLevel} de ${LEVEL_XP} XP`} title={`Nível ${j.level} · ${j.inLevel} / ${LEVEL_XP} XP`}
+      className="pressable flex min-w-0 items-center gap-2.5 rounded-xl py-0.5 sm:flex-1 lg:flex-none xl:w-56">
+      <span className="relative grid h-10 w-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-reward font-display text-lg font-extrabold leading-none text-on-reward">
+        <span className="-mt-1">{j.ready ? j.level : "·"}</span>
+        <span className="absolute inset-x-1.5 bottom-1.5 h-1 overflow-hidden rounded-full bg-black/15 sm:hidden"><span className="block h-full rounded-full bg-black/70" style={{ width: `${pct}%` }} /></span>
+      </span>
+      <span className="hidden min-w-0 flex-1 sm:block lg:hidden xl:block">
         <span className="block truncate text-sm font-bold leading-tight">Nível {j.level} · {j.name}</span>
         <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-surface-3"><span className="block h-full rounded-full bg-foreground transition-[width] duration-500" style={{ width: `${pct}%` }} /></span>
         <span className="mt-0.5 block text-xs font-medium tabular-nums text-muted-foreground">{j.inLevel.toLocaleString("pt-BR")} / {LEVEL_XP.toLocaleString("pt-BR")} XP</span>
       </span>
     </Link>
+  );
+}
+
+/** Calendário, the dark/light switch and Ajustes, always in the header (they were hidden in the avatar menu). */
+function HeaderShortcuts() {
+  const [theme, toggleTheme] = useTheme();
+  const dark = theme === "dark";
+  const icon = "h-[21px] w-[21px]";
+  return (
+    <>
+      <Link to="/calendario" aria-label="Calendário" title="Calendário" className={HEADER_ICON} activeProps={{ className: "!text-foreground bg-brand-soft" }}><CalendarDays className={icon} /></Link>
+      <button type="button" onClick={toggleTheme} aria-pressed={dark} aria-label={dark ? "Mudar para o modo claro" : "Mudar para o modo escuro"} title={dark ? "Modo claro" : "Modo escuro"} className={HEADER_ICON}>
+        {dark ? <Sun className={icon} /> : <Moon className={icon} />}
+      </button>
+      <Link to="/configuracoes" aria-label="Ajustes" title="Ajustes" className={HEADER_ICON} activeProps={{ className: "!text-foreground bg-brand-soft" }}><Settings className={icon} /></Link>
+    </>
   );
 }
 
@@ -267,7 +288,7 @@ function StreakChip({ profile }: { profile: Profile | null }) {
   if (!days) return null;
   return (
     <span title={`${days} ${days === 1 ? "dia" : "dias"} seguidos registrando`} aria-label={`Sequência de ${days} ${days === 1 ? "dia" : "dias"}`}
-      className="mr-0.5 inline-flex h-8 items-center gap-1 rounded-full bg-warning/15 px-2.5 text-sm font-bold tabular-nums text-warning-text">
+      className="mr-0.5 inline-flex h-8 items-center gap-1 rounded-full bg-warning/15 px-2.5 max-[374px]:hidden text-sm font-bold tabular-nums text-warning-text">
       <Flame className="h-4 w-4" aria-hidden />{days}
     </span>
   );

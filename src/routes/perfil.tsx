@@ -12,7 +12,6 @@ import { useThemePreference } from "@/lib/theme";
 import { logout, useAuth } from "@/lib/auth";
 import { MethodPicker } from "@/components/MethodPicker";
 import { CalibrationCard } from "@/components/CalibrationCard";
-import { QuickLinks } from "@/components/QuickLinks";
 import { RegenerateDialog } from "@/components/RegenerateDialog";
 
 export const Route = createFileRoute("/perfil")({
@@ -105,7 +104,6 @@ function PerfilPage() {
           <p className="max-w-xl text-muted-foreground">Usamos a fórmula Mifflin-St Jeor para calorias e um método de divisão de treino adequado aos seus dias disponíveis.</p>
         </div>
       ) : saved && <PageHeader context="Perfil" title={saved.name || "Seu perfil"} />}
-      {!showForm && saved && <QuickLinks profile={saved} />}
 
       {!showForm && saved ? <>
         {latest && Math.abs(latest.kg - saved.weight) >= 0.5 && (

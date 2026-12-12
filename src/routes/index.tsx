@@ -19,7 +19,6 @@ import { stravaKey, type StravaActivity } from "@/lib/strava";
 import { defaultTrainingDays, musclesOf } from "@/components/WeekPlan";
 import { useTrainedDays } from "@/lib/trained";
 import { XP } from "@/lib/journey";
-import { QuickLinks } from "@/components/QuickLinks";
 import { CoachMission, DayNumbers, DayStrip, DayTimeline, type MissionAction } from "@/components/DayJourney";
 import { WeekGoal } from "@/components/WeekGoal";
 
@@ -101,8 +100,6 @@ function Index() {
         </div>
         <RefreshButton />
       </header>
-
-      <QuickLinks profile={profile} />
 
       {/* Phone: one column. Wide screens: the plan for now on the left, the day's log on the right. */}
       <div className="space-y-5 lg:grid lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
