@@ -391,6 +391,12 @@ export const today = () => {
 /** A `?dia=` from the URL (YYYY-MM-DD, not after today), used to open a screen on a past day from the Calendário. */
 export const searchDay = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= today() ? v : undefined);
 
+/** A `?refeicao=` from the URL: the meal the add sheet opens on (the Jornada's "registrar" on Café, Almoço...). */
+export const searchMeal = (v: unknown): MealType | undefined =>
+  v === "cafe" || v === "almoco" || v === "lanche" || v === "jantar" ? v : undefined;
+/** The meal of the moment, for an add sheet opened without one: café until 10h, almoço until 15h, lanche until 19h, then jantar. */
+export const mealNow = (hour = new Date().getHours()): MealType => (hour < 10 ? "cafe" : hour < 15 ? "almoco" : hour < 19 ? "lanche" : "jantar");
+
 export const uid = () => Math.random().toString(36).slice(2, 10);
 
 // ~7700 kcal per kg of body weight change; dividing by 7 gives the daily balance for a weekly rate.
