@@ -1,3 +1,4 @@
+import { LegalLink } from "@/components/AccountLegal";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Loader2, LogOut, MailCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -147,6 +148,7 @@ function LoginForm() {
         ) : (
           <button type="button" onClick={() => { setMode("entrar"); setSent(false); }} className="font-semibold text-primary underline-offset-4 hover:underline">Voltar para entrar</button>
         )}
+        <p className="mt-2 text-xs text-muted-foreground">Ao entrar, você aceita os <LegalLink className="text-xs text-foreground" /></p>
       </div>
     </Screen>
   );

@@ -8,6 +8,7 @@ import { today } from "@/lib/store";
 import { useCloseCalendar } from "@/components/AppShell";
 import { HealthPanel } from "@/components/HealthPanel";
 import { BackupPanel } from "@/components/BackupPanel";
+import { DeleteAccount, LegalLink } from "@/components/AccountLegal";
 import { AiShield, ErrorsPanel } from "@/components/AppHealthPanel";
 import { InvitesPanel } from "@/components/InvitesPanel";
 import { NotificationSettings, ReminderSettings, RestSetting } from "@/components/SettingsPanel";
@@ -43,7 +44,7 @@ const OPEN_KEY = "forma.config.open";
 const Open = createContext<{ open: Set<GroupId>; toggle: (id: GroupId) => void }>({ open: new Set(), toggle: () => {} });
 
 /** Links to a section (a notice opens /configuracoes#erros) open the category that holds it. */
-const HASH_GROUP: Record<string, GroupId> = { "#erros": "sobre", "#backup": "conta" };
+const HASH_GROUP: Record<string, GroupId> = { "#erros": "sobre", "#backup": "conta", "#conexoes": "conexoes" };
 
 function loadOpen(): Set<GroupId> {
   try {
@@ -150,10 +151,12 @@ function ConfiguracoesPage() {
         <BackupPanel />
         <ExportData />
         {isAdmin && <InvitesPanel />}
+        <DeleteAccount />
       </Group>
 
       <Group id="sobre">
         <AppVersion />
+        <section className="rounded-2xl surface-card px-5 py-3"><LegalLink /></section>
         <AiShield />
         {isAdmin && <ErrorsPanel />}
       </Group>
