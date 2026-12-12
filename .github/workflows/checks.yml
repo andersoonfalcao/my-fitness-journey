@@ -1,0 +1,28 @@
+# Checks every pull request before it can reach main (and main itself, which publishes the app):
+# types of the app and of the Worker, lint, the tests in tests/ and a full build.
+name: Checagens
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      - name: Dependências do Worker
+        run: bun install --frozen-lockfile
+        working-directory: strava-worker
+      - name: Tipos (app e Worker)
+        run: bun run typecheck
+      - name: Lint
+        run: bun run lint:ci
+      - name: Testes
+        run: bun test
+      - name: Build
+        run: bun run build
