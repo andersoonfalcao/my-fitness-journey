@@ -116,21 +116,42 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, []);
 
   // iPhone: after the keyboard closes, Safari can leave the page shifted by the keyboard's height and the
-  // fixed tab bar floats above the bottom of the screen. Re-applying the scroll once the keyboard is gone
-  // makes it lay the fixed elements out again.
+  // fixed tab bar floats in the middle of the screen. Re-applying the scroll makes it lay fixed elements out
+  // again; when it still doesn't, --tabbar-drop pushes the bar down by the gap between the bottom of what is on
+  // screen (visualViewport) and the bottom fixed elements use (innerHeight). Never while typing, so the keyboard
+  // still covers the bar as usual.
   useEffect(() => {
-    const realign = () => {
-      const el = document.activeElement;
-      if (el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable='true']")) return;
-      window.scrollTo(window.scrollX, window.scrollY);
-    };
-    const onFocusOut = () => setTimeout(realign, 100);
     const vv = window.visualViewport;
+    const root = document.documentElement;
+    const typing = () => {
+      const el = document.activeElement;
+      return el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable='true']");
+    };
+    const place = () => {
+      const gap = vv && !typing() ? Math.round(vv.offsetTop + vv.height - window.innerHeight) : 0;
+      root.style.setProperty("--tabbar-drop", `${gap > 1 ? gap : 0}px`);
+    };
+    const realign = () => {
+      if (!typing()) window.scrollTo(window.scrollX, window.scrollY);
+      place();
+    };
+    place();
+    const timers: number[] = [];
+    // The keyboard takes a moment to slide away: check again while it does.
+    const onFocusOut = () => [100, 400, 800].forEach((ms) => timers.push(window.setTimeout(realign, ms)));
     document.addEventListener("focusout", onFocusOut);
+    document.addEventListener("focusin", place);
     vv?.addEventListener("resize", realign);
+    vv?.addEventListener("scroll", place);
+    window.addEventListener("scroll", place, { passive: true });
     return () => {
+      timers.forEach(clearTimeout);
       document.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("focusin", place);
       vv?.removeEventListener("resize", realign);
+      vv?.removeEventListener("scroll", place);
+      window.removeEventListener("scroll", place);
+      root.style.removeProperty("--tabbar-drop");
     };
   }, []);
 
@@ -188,7 +209,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       </main>
       {/* The notices live in Avisos; this hidden copy only counts them for the badge (fresh on every screen change). */}
       <div hidden aria-hidden key={pathname} ref={setProbe}>{pathname !== "/avisos" && <NoticeList profile={profile} />}</div>
-      <nav aria-label="Principal" className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-border/70 bg-card/95 backdrop-blur-xl backdrop-saturate-150 lg:hidden">
+      <nav aria-label="Principal" style={{ transform: "translateY(var(--tabbar-drop, 0px))" }} className="pb-safe fixed inset-x-0 bottom-0 z-30 border-t border-border/70 bg-card/95 backdrop-blur-xl backdrop-saturate-150 lg:hidden">
         <div className="mx-auto grid max-w-md grid-cols-5 items-start px-1 pt-1.5">
           {TABS.slice(0, 2).map((n) => <TabLink key={n.to} {...n} />)}
           <div className="flex flex-col items-center gap-1">
