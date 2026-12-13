@@ -72,8 +72,7 @@ const subscribe = (listener: () => void) => {
     watchingSystem = true;
     window.matchMedia(DARK_QUERY).addEventListener("change", () => {
       if (readPreference() !== "system") return;
-      apply(systemTheme(), true);
-      notify();
+      setThemePreference("system");
     });
   }
   return () => listeners.delete(listener);
@@ -88,8 +87,18 @@ export function setThemePreference(pref: ThemePreference) {
   } catch {
     // Private mode or blocked storage: the theme still changes for this visit.
   }
-  apply(resolve(pref), true);
+  const before = document.querySelector<HTMLMetaElement>(`meta[name="${IOS_BAR_NAME}"]`)?.content;
+  const theme = resolve(pref);
+  apply(theme, true);
   notify();
+  // The iPhone home-screen app reads the status bar style only when the page loads, so it would keep the old
+  // colour until the next launch. Reload once the cross-fade ends so the bar follows the new theme right away
+  // (workout, timers and the open screen are kept in storage and the URL).
+  if (isIosHomeScreenApp() && before !== IOS_BAR[theme]) window.setTimeout(() => window.location.reload(), 320);
+}
+
+function isIosHomeScreenApp() {
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true;
 }
 
 /** The theme on screen and a toggle (header button): switches to the other one and saves it. */
