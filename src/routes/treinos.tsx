@@ -968,6 +968,7 @@ function TreinosPage() {
                 onSide={(side, text) => setSideInputs((inputs) => ({ ...inputs, [ex.id]: { l: inputs[ex.id]?.l ?? leftText, r: inputs[ex.id]?.r ?? rightText, [side]: text } }))}
                 onReps={(text) => setRepsInputs((inputs) => ({ ...inputs, [ex.id]: text }))}
                 kgStep={perSide ? 1 : barKg(ex) !== null ? 2.5 : 1}
+                onPerSide={setsLeft > 0 ? (value) => setPerSidePref((all) => ({ ...all, [ex.id]: value })) : undefined}
                 tip={tip}
                 rest={resting ? session!.rest : undefined}
                 restTotal={settings.restSeconds * 1000}
@@ -1919,7 +1920,7 @@ function Stepper({ label, value, onChange, step, decimals, aria, onEnter }: {
         <input aria-label={aria} inputMode={decimals ? "decimal" : "numeric"} value={value} placeholder="0"
           onChange={(event) => onChange(event.target.value)} onFocus={(event) => event.target.select()}
           onKeyDown={(event) => event.key === "Enter" && onEnter()}
-          className="w-full min-w-0 bg-transparent text-center font-display text-2xl font-extrabold tabular-nums outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-ring" />
+          className="w-full min-w-[3ch] flex-1 bg-transparent text-center font-display text-2xl font-extrabold tabular-nums outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-ring" />
         <button type="button" onClick={() => bump(1)} aria-label={`Aumentar ${aria}`} className={btn}><Plus className="h-5 w-5" /></button>
       </div>
     </div>
@@ -1933,13 +1934,15 @@ function Stepper({ label, value, onChange, step, decimals, aria, onEnter }: {
  * During the rest the steppers give way to a big countdown with +30 s.
  */
 function FocusExercise({ ex, index, count, segments, startedAt, pausedMs, setsDone, total, perSide, kg, sides, reps,
-  onKg, onSide, onReps, kgStep, tip, rest, restTotal, voice, onVoice, onAdd, onSkip, onRestDone, onComplete, completeHint,
+  onKg, onSide, onReps, kgStep, onPerSide, tip, rest, restTotal, voice, onVoice, onAdd, onSkip, onRestDone, onComplete, completeHint,
   onPrev, onNext, onFinish, next, onExit, onDetails, onSwap, onUndo, onLater, extra, swipe }: {
   ex: Exercise; index: number; count: number; segments: ("done" | "now" | "todo")[];
   startedAt: number; pausedMs?: number | undefined;
   setsDone: number; total: number; perSide: boolean;
   kg: string; sides: { l: string; r: string }; reps: string | null;
   onKg: (text: string) => void; onSide: (side: "l" | "r", text: string) => void; onReps: (text: string) => void; kgStep: number;
+  /** Switches between one weight and a weight per side; missing when the exercise has no sets left. */
+  onPerSide?: ((on: boolean) => void) | undefined;
   tip: string; rest: WorkoutSession["rest"]; restTotal: number;
   voice: boolean; onVoice: (on: boolean) => void; onAdd: (seconds: number) => void; onSkip: () => void; onRestDone: () => void;
   onComplete?: (() => void) | undefined; completeHint: string;
@@ -2009,14 +2012,32 @@ function FocusExercise({ ex, index, count, segments, startedAt, pausedMs, setsDo
             </div>
           </div>
         ) : !allDone && (
-          <div className={`grid gap-2 ${perSide ? (reps !== null ? "grid-cols-3" : "grid-cols-2") : reps !== null ? "grid-cols-2" : "grid-cols-1"}`}>
-            {perSide ? (<>
-              <Stepper label="Esq. (kg)" aria={`peso do lado esquerdo em kg`} value={sides.l} onChange={(t) => onSide("l", t)} step={kgStep} decimals onEnter={() => onComplete?.()} />
-              <Stepper label="Dir. (kg)" aria={`peso do lado direito em kg`} value={sides.r} onChange={(t) => onSide("r", t)} step={kgStep} decimals onEnter={() => onComplete?.()} />
-            </>) : (
-              <Stepper label="Peso (kg)" aria="peso em kg" value={kg} onChange={onKg} step={kgStep} decimals onEnter={() => onComplete?.()} />
+          <div className="space-y-2">
+            {onPerSide && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-muted-foreground">Peso</span>
+                <span role="group" aria-label="Como registrar o peso" className="inline-flex rounded-xl bg-muted p-1 text-sm font-bold">
+                  {([[false, "Único"], [true, "Por lado"]] as const).map(([value, text]) => (
+                    <button key={text} type="button" aria-pressed={perSide === value} onClick={() => onPerSide(value)}
+                      className={`min-h-9 rounded-lg px-3.5 ${perSide === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>{text}</button>
+                  ))}
+                </span>
+              </div>
             )}
-            {reps !== null && <Stepper label="Reps" aria="repetições" value={reps} onChange={onReps} step={1} decimals={false} onEnter={() => onComplete?.()} />}
+            {/* Per side: left and right share a row and reps get their own, so no number is squeezed between − and +. */}
+            <div className={`grid gap-2 ${perSide || reps !== null ? "grid-cols-2" : "grid-cols-1"}`}>
+              {perSide ? (<>
+                <Stepper label="Esquerdo (kg)" aria="peso do lado esquerdo em kg" value={sides.l} onChange={(t) => onSide("l", t)} step={kgStep} decimals onEnter={() => onComplete?.()} />
+                <Stepper label="Direito (kg)" aria="peso do lado direito em kg" value={sides.r} onChange={(t) => onSide("r", t)} step={kgStep} decimals onEnter={() => onComplete?.()} />
+              </>) : (
+                <Stepper label="Peso (kg)" aria="peso em kg" value={kg} onChange={onKg} step={kgStep} decimals onEnter={() => onComplete?.()} />
+              )}
+              {reps !== null && (
+                <div className={perSide ? "col-span-2" : ""}>
+                  <Stepper label="Reps" aria="repetições" value={reps} onChange={onReps} step={1} decimals={false} onEnter={() => onComplete?.()} />
+                </div>
+              )}
+            </div>
           </div>
         )}
 
