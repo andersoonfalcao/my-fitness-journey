@@ -9,6 +9,10 @@ const STORAGE_KEY = "forma.theme";
 // Status bar / browser chrome colour for each theme: the page background (--bg in styles.css).
 const BAR_COLOR: Record<Theme, string> = { light: "#f4f5f6", dark: "#0c0e10" };
 const DARK_QUERY = "(prefers-color-scheme: dark)";
+// iPhone home-screen app: it ignores theme-color and paints the status bar from this tag. "default" is a white bar
+// (wrong in dark mode), "black" is a black bar with white icons. Created by the boot script, before iOS reads it.
+const IOS_BAR: Record<Theme, string> = { light: "default", dark: "black" };
+const IOS_BAR_NAME = "apple-mobile-web-app-status-bar-style";
 
 /**
  * Runs inline in <head> before the page paints, so the page never flashes the wrong theme.
@@ -16,7 +20,7 @@ const DARK_QUERY = "(prefers-color-scheme: dark)";
  * route head would be added again on hydration with the light colour, and the iPhone follows the last one.
  * Kept as a string because it goes into the document as is.
  */
-export const THEME_BOOT_SCRIPT = `try{var p=localStorage.getItem("${STORAGE_KEY}");var d=p==="dark"||(p!=="light"&&matchMedia("${DARK_QUERY}").matches);if(d)document.documentElement.classList.add("dark");var m=document.createElement("meta");m.name="theme-color";m.content=d?"${BAR_COLOR.dark}":"${BAR_COLOR.light}";document.head.appendChild(m)}catch(e){}`;
+export const THEME_BOOT_SCRIPT = `try{var p=localStorage.getItem("${STORAGE_KEY}");var d=p==="dark"||(p!=="light"&&matchMedia("${DARK_QUERY}").matches);if(d)document.documentElement.classList.add("dark");var m=document.createElement("meta");m.name="theme-color";m.content=d?"${BAR_COLOR.dark}":"${BAR_COLOR.light}";document.head.appendChild(m);var b=document.createElement("meta");b.name="${IOS_BAR_NAME}";b.content=d?"${IOS_BAR.dark}":"${IOS_BAR.light}";document.head.appendChild(b)}catch(e){}`;
 
 const readPreference = (): ThemePreference => {
   try {
@@ -47,6 +51,14 @@ function apply(theme: Theme, animate: boolean) {
     document.head.appendChild(bar);
   }
   bar.content = BAR_COLOR[theme];
+  // The iPhone app reads this one at launch, so a switch shows there the next time the app opens.
+  let iosBar = document.querySelector<HTMLMetaElement>(`meta[name="${IOS_BAR_NAME}"]`);
+  if (!iosBar) {
+    iosBar = document.createElement("meta");
+    iosBar.name = IOS_BAR_NAME;
+    document.head.appendChild(iosBar);
+  }
+  iosBar.content = IOS_BAR[theme];
 }
 
 // The <html> class is the single source of the theme on screen; every hook reads it.
