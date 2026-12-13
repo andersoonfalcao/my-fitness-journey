@@ -4,7 +4,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ScreenSkeleton } from "@/components/ui/skeleton";
 import { createFileRoute, Link, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, Minimize2, Maximize2, ChevronLeft, ArrowLeftRight, Check, CheckCheck, ChevronDown, ChevronRight, Dumbbell, Flame, Info, Link2, ListChecks, Minus, Pencil, Play, Plus, RotateCcw, Share2, SkipForward, StickyNote, Timer, Trash2, TrendingDown, X, TrendingUp, Volume2, VolumeX, Youtube } from "lucide-react";
+import { ArrowLeft, Minimize2, Maximize2, ChevronLeft, ArrowLeftRight, Check, CheckCheck, ChevronDown, ChevronRight, Dumbbell, Flame, Info, Link2, ListChecks, Mic, Minus, Pencil, Play, Plus, RotateCcw, Share2, SkipForward, StickyNote, Timer, Trash2, TrendingDown, X, TrendingUp, Volume2, VolumeX, Youtube } from "lucide-react";
 import { Area, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -31,7 +31,6 @@ import { formatDuration, WorkoutClock } from "@/components/WorkoutClock";
 import { DeloadCard } from "@/components/DeloadCard";
 import { MobilityButton } from "@/components/MobilityPlayer";
 import { AutoPlaylistRow, SpotifyBar, startWorkoutMusic } from "@/components/SpotifyPlayer";
-import { SPOTIFY_KEY, type SpotifyAuth } from "@/lib/spotify";
 import { CYCLE_WEEKS, PROGRAM_WEEKS, programAt, referenceMax, rirText, weekLoad, type MaxTest } from "@/lib/program";
 import { workoutCard } from "@/lib/share-card";
 import { PageHeader } from "@/components/ui/page";
@@ -95,8 +94,6 @@ function TreinosPage() {
   // Exercises are collapsed cards; one opens at a time to show its sets, reps and loads.
   const [openItem, setOpenItem] = useState<number | null>(ui?.openItem ?? null);
   // Focus mode: during a workout, one exercise at a time in full screen (kept per device).
-  // Connected Spotify adds the mini player to focus mode's top bar, so the exercise starts lower.
-  const [spotifyAuth] = useLocal<SpotifyAuth | null>(SPOTIFY_KEY, null);
   const [focusPref, setFocusPref] = useState(() => { try { return localStorage.getItem(FOCUS_KEY) === "1"; } catch { return false; } });
   const touchX = useRef<number | null>(null);
   const toggleFocus = (on: boolean) => {
@@ -173,13 +170,6 @@ function TreinosPage() {
     const current = session.rest?.item ?? nextInLine(pending, session.later, -1);
     if (current !== undefined) setOpenItem(current);
   }, [focusPref, session, plan, openItem, dayIdx]);
-
-  // In focus mode the sets circle (with "Concluir") opens centred under the thumb; the photo is one swipe up.
-  useEffect(() => {
-    if (!focusPref || openItem === null) return;
-    const id = setTimeout(() => document.querySelector(".focus-overlay [data-sets-ring]")?.scrollIntoView({ block: "center" }), 80);
-    return () => clearTimeout(id);
-  }, [focusPref, openItem]);
 
   if (!ready) return <ScreenSkeleton />;
   if (!profile) return <NeedProfile />;
@@ -782,8 +772,8 @@ function TreinosPage() {
             </div>
             {session.rest && <RestChip endsAt={session.rest.endsAt} item={session.rest.item} />}
             {sessionIdx === active && (
-              <button type="button" onClick={() => toggleFocus(true)} aria-label="Modo foco: um exercício por vez em tela cheia" title="Modo foco"
-                className="grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><Maximize2 className="h-5 w-5" /></button>
+              <button type="button" onClick={() => toggleFocus(true)} aria-label="Modo foco: um exercício por vez em tela cheia"
+                className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3 text-sm font-bold text-primary-foreground"><Maximize2 className="h-4 w-4" />Modo foco</button>
             )}
           </div>
           <SpotifyBar className="mb-0.5 mr-1.5 mt-1.5" />
@@ -842,9 +832,14 @@ function TreinosPage() {
         <div className="space-y-2">
           <MobilityButton phase="antes" groups={dayGroups} />
           <AutoPlaylistRow kind="strength" compact />
-          <button onClick={() => { askRestNotifications(); setSession({ dayName: day.name, startedAt: Date.now() }); startWorkoutMusic(authUid, "strength"); }}
+          <button onClick={() => { toggleFocus(false); askRestNotifications(); setSession({ dayName: day.name, startedAt: Date.now() }); startWorkoutMusic(authUid, "strength"); }}
             className="pressable inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-4 font-display text-lg font-bold text-primary-foreground shadow-[0_4px_0_var(--accent-step)]">
             <Play className="h-5 w-5 fill-current" />Iniciar {day.name}
+          </button>
+          {/* Same start, straight into focus mode (one exercise at a time on the whole screen); the choice is kept. */}
+          <button onClick={() => { toggleFocus(true); askRestNotifications(); setSession({ dayName: day.name, startedAt: Date.now() }); startWorkoutMusic(authUid, "strength"); }}
+            className="pressable inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-foreground bg-card py-3 font-display text-base font-bold">
+            <Maximize2 className="h-5 w-5" />Iniciar no modo foco
           </button>
         </div>
       ) : (
@@ -949,15 +944,71 @@ function TreinosPage() {
           const canLeave = tracksSets && !!session && setsLeft > 0 && !isLater && !combo && !plan.circuit
             && day.items.some((other, j) => j !== i && !session.later?.includes(j) && (session.sets?.[j] ?? 0) < other.sets);
           const lastSetKg = kgsToday[setsDone - 1] ?? null;
+          if (focusing && open) {
+            const pendingIdx = day.items.map((_, j) => j).filter((j) => j !== i && (session?.sets?.[j] ?? 0) < day.items[j]!.sets);
+            const nextJ = pendingIdx.length ? nextInLine(pendingIdx, session?.later, i) : undefined;
+            const nextIt = nextJ !== undefined ? day.items[nextJ] : undefined;
+            const kgTip = showAdvice && (advisedSides || advisedKg != null)
+              ? advice.kind === "subir"
+                ? `Da última vez você fechou todas: hoje tente ${advisedSides ? `${sidesText(advisedSides)} kg` : formatKg(advisedKg!)}.`
+                : `Hoje baixe para ${advisedSides ? `${sidesText(advisedSides)} kg` : formatKg(advisedKg!)} e faça todas bem feitas.`
+              : setsDone === 0 && latest ? `Da última vez: ${latest.sides ? `${sidesText(latest.sides)} kg` : formatKg(latest.kg)}.` : "";
+            const cue = ex.steps.length ? ex.steps[setsDone % ex.steps.length] : "";
+            const resting = session?.rest?.item === i;
+            const tip = [resting ? "Respira." : setsDone >= it.sets ? "Exercício feito." : kgTip, cue].filter(Boolean).join(" ");
+            return (
+              <FocusExercise key={`foco-${i}`} ex={ex} index={i} count={day.items.length}
+                segments={day.items.map((other, j) => ((session?.sets?.[j] ?? 0) >= other.sets ? "done" : j === i ? "now" : "todo"))}
+                startedAt={session!.startedAt} pausedMs={session!.pausedMs}
+                setsDone={setsDone} total={it.sets} perSide={perSide}
+                kg={loadInputs[ex.id] ?? (lastKg != null ? kgInput(lastKg) : "")}
+                sides={{ l: sideInputs[ex.id]?.l ?? leftText, r: sideInputs[ex.id]?.r ?? rightText }}
+                reps={targetReps === null ? null : repsInputs[ex.id] ?? (lastReps != null ? String(lastReps) : "")}
+                onKg={(text) => setLoadInputs((inputs) => ({ ...inputs, [ex.id]: text }))}
+                onSide={(side, text) => setSideInputs((inputs) => ({ ...inputs, [ex.id]: { l: inputs[ex.id]?.l ?? leftText, r: inputs[ex.id]?.r ?? rightText, [side]: text } }))}
+                onReps={(text) => setRepsInputs((inputs) => ({ ...inputs, [ex.id]: text }))}
+                kgStep={perSide ? 1 : barKg(ex) !== null ? 2.5 : 1}
+                tip={tip}
+                rest={resting ? session!.rest : undefined}
+                restTotal={settings.restSeconds * 1000}
+                voice={settings.voice}
+                onVoice={(on) => { if (on) unlockVoice(); updateSettings({ voice: on }); toast(on ? "Voz ligada: o coach fala as dicas e o fim do descanso." : "Voz desligada."); }}
+                onAdd={(seconds) => {
+                  const rest = session!.rest!;
+                  scheduleRestPush(rest.endsAt + seconds * 1000, rest.next);
+                  setSession((s) => s?.rest ? { ...s, rest: { ...s.rest, endsAt: s.rest.endsAt + seconds * 1000 } } : s);
+                }}
+                onSkip={() => { cancelRestPush(); setSession((s) => s && { ...s, rest: undefined }); }}
+                onRestDone={() => setSession((s) => s && { ...s, rest: undefined })}
+                onComplete={setsLeft > 0 && !holding ? () => onComplete(1) : undefined}
+                completeHint={[setKgLabel, targetReps !== null && setReps !== undefined && Number.isFinite(setReps) ? `${setReps} reps` : null].filter(Boolean).join(" × ")}
+                onPrev={i > 0 ? () => goTo(i - 1) : undefined}
+                onNext={i < day.items.length - 1 ? () => goTo(i + 1) : undefined}
+                onFinish={i === day.items.length - 1 || nextJ === undefined ? () => (pendingItems.length > 0 ? setConfirmFinish(true) : finishWorkout()) : undefined}
+                next={nextIt && nextJ !== undefined ? { name: byId(nextIt.exId).name, detail: `${nextIt.sets} × ${nextIt.reps}`, go: () => goTo(nextJ) } : undefined}
+                onExit={() => toggleFocus(false)}
+                onDetails={() => setDetail(ex)}
+                onSwap={setsDone === 0 ? () => setSwap({ d: active, i }) : undefined}
+                onUndo={setsDone > 0 ? () => undoSet(i) : undefined}
+                onLater={canLeave && !holding ? () => leaveForLater(i) : undefined}
+                swipe={swipe}
+                extra={setsLeft > 0 && holdTime != null && suggestedHold != null && !resting ? (
+                  <HoldTimer key={setsDone} label={`Série ${setsDone + 1} de ${it.sets}`} seconds={holdTime} suggested={suggestedHold}
+                    endsAt={holding?.endsAt ?? null}
+                    onChange={(seconds) => setHoldTimes((times) => ({ ...times, [ex.id]: seconds }))}
+                    onStart={() => { unlockAudio(); setHold({ item: i, endsAt: Date.now() + holdTime * 1000 }); }}
+                    onCancel={() => setHold(null)}
+                    onFinish={() => { setHold(null); onComplete(1); }} />
+                ) : undefined} />
+            );
+          }
           return (
-            <article key={i} id={`exercicio-${i}`} {...(focusing && open ? swipe : {})}
-              className={focusing && open
-                ? `focus-overlay dark fixed inset-0 z-40 overflow-y-auto overscroll-contain bg-background px-4 pb-[calc(6.5rem+env(safe-area-inset-bottom))] ${spotifyAuth?.refresh ? "pt-[calc(11.5rem+env(safe-area-inset-top))]" : "pt-[calc(7.25rem+env(safe-area-inset-top))]"} text-foreground animate-fade-up`
-                : `scroll-mt-36 overflow-hidden rounded-2xl border transition-[border-color,box-shadow] duration-200 ${finished ? "border-success/40 bg-success/5" : open ? "border-brand-line bg-card shadow-md ring-1 ring-brand-line" : "surface-card"}`}>
-              <button type="button" onClick={() => !focusing && setOpenItem(open ? null : i)} aria-expanded={open} aria-controls={`exercicio-${i}-corpo`}
+            <article key={i} id={`exercicio-${i}`}
+              className={`scroll-mt-36 overflow-hidden rounded-2xl border transition-[border-color,box-shadow] duration-200 ${finished ? "border-success/40 bg-success/5" : open ? "border-brand-line bg-card shadow-md ring-1 ring-brand-line" : "surface-card"}`}>
+              <button type="button" onClick={() => setOpenItem(open ? null : i)} aria-expanded={open} aria-controls={`exercicio-${i}-corpo`}
                 className="flex w-full items-center gap-3 p-3 text-left sm:p-4">
                 {/* Numbered like the agenda: the position in the workout, ticked once done. */}
-                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border-2 font-display text-base font-bold ${finished ? "border-transparent bg-reward text-on-reward" : open ? "border-foreground bg-foreground text-background" : "border-line-strong"} ${focusing && open ? "hidden" : ""}`} aria-hidden>
+                <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl border-2 font-display text-base font-bold ${finished ? "border-transparent bg-reward text-on-reward" : open ? "border-foreground bg-foreground text-background" : "border-line-strong"}`} aria-hidden>
                   {finished ? <Check className="h-5 w-5" strokeWidth={3} /> : i + 1}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -993,9 +1044,9 @@ function TreinosPage() {
                 )}
               </button>
               {open && (
-              <div id={`exercicio-${i}-corpo`} className={focusing ? "mx-auto max-w-lg" : "border-t border-border p-3 sm:p-4"}>
-                <div className={focusing ? "flex flex-col gap-3" : "flex gap-3"}>
-                  <ExerciseMedia exercise={ex} compact={!focusing} onOpen={() => setDetail(ex)} className={focusing ? "mx-auto aspect-video w-full max-w-sm rounded-2xl border border-border" : "h-24 w-24 shrink-0 rounded-2xl border border-border sm:h-28 sm:w-28"} />
+              <div id={`exercicio-${i}-corpo`} className="border-t border-border p-3 sm:p-4">
+                <div className="flex gap-3">
+                  <ExerciseMedia exercise={ex} compact onOpen={() => setDetail(ex)} className="h-24 w-24 shrink-0 rounded-2xl border border-border sm:h-28 sm:w-28" />
                   <div className="flex min-w-0 flex-1 flex-wrap content-start gap-2">
                     <Button type="button" variant="secondary" size="sm" onClick={() => setDetail(ex)} className="rounded-full"><Info />Detalhes</Button>
                     {!doneRecord && (
@@ -1363,34 +1414,6 @@ function TreinosPage() {
         <WeeklyVolume records={history} />
         <StravaActivities />
       </>)}
-      {focusing && session && (
-        <div className="dark fixed inset-x-0 top-0 z-50 bg-background/95 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))] text-foreground backdrop-blur-xl">
-          <div className="mx-auto flex max-w-lg items-center justify-between gap-2">
-            <Button variant="ghost" size="sm" onClick={() => toggleFocus(false)}><Minimize2 />Sair do foco</Button>
-            <WorkoutClock startedAt={session.startedAt} pausedMs={session.pausedMs} className="type-number text-lg tabular-nums" />
-            {session.rest && session.rest.endsAt > Date.now()
-              ? <RestChip endsAt={session.rest.endsAt} item={session.rest.item} />
-              : <span className="min-w-16 text-right text-sm font-semibold tabular-nums text-muted-foreground">{openItem! + 1} de {day.items.length}</span>}
-          </div>
-          <div className="mx-auto mt-3 flex max-w-lg gap-1" aria-hidden>
-            {day.items.map((it, j) => (
-              <button key={j} type="button" tabIndex={-1} onClick={() => goTo(j)}
-                className={`h-1.5 flex-1 rounded-full transition-colors duration-300 ${(session.sets?.[j] ?? 0) >= it.sets ? "bg-brand" : j === openItem ? "bg-foreground/80" : "bg-surface-3"}`} />
-            ))}
-          </div>
-          <SpotifyBar className="mx-auto mt-3 max-w-lg" />
-        </div>
-      )}
-      {focusing && (
-        <nav aria-label="Exercícios" className="dark fixed inset-x-0 bottom-0 z-50 border-t border-border bg-background/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 text-foreground backdrop-blur-xl">
-          <div className="mx-auto grid max-w-lg grid-cols-2 gap-2">
-            <Button variant="secondary" size="lg" disabled={openItem === 0} onClick={() => goTo(openItem! - 1)}><ChevronLeft />Anterior</Button>
-            {openItem === day.items.length - 1
-              ? <Button size="lg" onClick={() => (pendingItems.length > 0 ? setConfirmFinish(true) : finishWorkout())}><CheckCheck />Concluir treino</Button>
-              : <Button variant="secondary" size="lg" onClick={() => goTo(openItem! + 1)}>Próximo<ChevronRight /></Button>}
-          </div>
-        </nav>
-      )}
       <WorkoutComplete ask={feelAsk} groups={groupsOf(plan.days.find((d) => d.name === feelAsk?.dayName))}
         onResume={() => { const r = feelAsk && history.find((x) => x.id === feelAsk.id); if (r) resumeWorkout(r); }}
         onClose={(feel, share) => {
@@ -1875,6 +1898,174 @@ function SetsAndRest({ total, done, labels, caption, onComplete, completeHint, r
       )}
       {caption && <p className="pb-1 text-center text-xs text-muted-foreground">{caption}</p>}
     </div>
+  );
+}
+
+/** One number with − and + beside it (focus mode): typing works too, the buttons step by `step`. */
+function Stepper({ label, value, onChange, step, decimals, aria, onEnter }: {
+  label: string; value: string; onChange: (text: string) => void; step: number; decimals: boolean; aria: string; onEnter: () => void;
+}) {
+  const bump = (dir: 1 | -1) => {
+    const n = value ? Number(value.replace(",", ".")) : 0;
+    const next = Math.max(0, Math.round(((Number.isFinite(n) ? n : 0) + dir * step) * 100) / 100);
+    onChange(decimals ? kgInput(next) : String(Math.max(1, Math.round(next))));
+  };
+  const btn = "grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-muted text-foreground active:scale-95 transition-transform";
+  return (
+    <div className="min-w-0 rounded-2xl border border-border bg-card px-1.5 pb-1.5 pt-1">
+      <span className="block px-1 text-xs font-semibold text-muted-foreground">{label}</span>
+      <div className="flex items-center gap-1">
+        <button type="button" onClick={() => bump(-1)} aria-label={`Diminuir ${aria}`} className={btn}><Minus className="h-5 w-5" /></button>
+        <input aria-label={aria} inputMode={decimals ? "decimal" : "numeric"} value={value} placeholder="0"
+          onChange={(event) => onChange(event.target.value)} onFocus={(event) => event.target.select()}
+          onKeyDown={(event) => event.key === "Enter" && onEnter()}
+          className="w-full min-w-0 bg-transparent text-center font-display text-2xl font-extrabold tabular-nums outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-ring" />
+        <button type="button" onClick={() => bump(1)} aria-label={`Aumentar ${aria}`} className={btn}><Plus className="h-5 w-5" /></button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Focus mode (2026-12-13, "cartão + player guiado"): one exercise on the whole screen. The photo or clip fills the
+ * top with the name over it; under it the coach's tip (spoken with the voice on), weight and reps with − and +, the
+ * sets as chips, "Concluir série" between previous and next like a player, and the exercise after this one.
+ * During the rest the steppers give way to a big countdown with +30 s.
+ */
+function FocusExercise({ ex, index, count, segments, startedAt, pausedMs, setsDone, total, perSide, kg, sides, reps,
+  onKg, onSide, onReps, kgStep, tip, rest, restTotal, voice, onVoice, onAdd, onSkip, onRestDone, onComplete, completeHint,
+  onPrev, onNext, onFinish, next, onExit, onDetails, onSwap, onUndo, onLater, extra, swipe }: {
+  ex: Exercise; index: number; count: number; segments: ("done" | "now" | "todo")[];
+  startedAt: number; pausedMs?: number | undefined;
+  setsDone: number; total: number; perSide: boolean;
+  kg: string; sides: { l: string; r: string }; reps: string | null;
+  onKg: (text: string) => void; onSide: (side: "l" | "r", text: string) => void; onReps: (text: string) => void; kgStep: number;
+  tip: string; rest: WorkoutSession["rest"]; restTotal: number;
+  voice: boolean; onVoice: (on: boolean) => void; onAdd: (seconds: number) => void; onSkip: () => void; onRestDone: () => void;
+  onComplete?: (() => void) | undefined; completeHint: string;
+  onPrev?: (() => void) | undefined; onNext?: (() => void) | undefined; onFinish?: (() => void) | undefined;
+  next?: { name: string; detail: string; go: () => void } | undefined;
+  onExit: () => void; onDetails: () => void; onSwap?: (() => void) | undefined; onUndo?: (() => void) | undefined; onLater?: (() => void) | undefined;
+  extra?: ReactNode; swipe: { onTouchStart: (e: React.TouchEvent) => void; onTouchEnd: (e: React.TouchEvent) => void };
+}) {
+  const left = useRestLeft(rest?.endsAt ?? null, rest?.next ?? "", onRestDone, voice, rest?.say);
+  const resting = !!rest && left > 0;
+  const allDone = setsDone >= total;
+  // The tip is said when the exercise comes on screen (voice on); the mic button says it again on a tap.
+  useEffect(() => {
+    if (voice && !resting) speak(tip);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ex.id]);
+  const label = resting ? `Descansando · série ${setsDone + 1} a seguir` : allDone ? "Exercício concluído" : `Agora · série ${setsDone + 1} de ${total}`;
+  const round = "grid h-12 w-12 shrink-0 place-items-center rounded-full border border-border bg-card disabled:opacity-40";
+  const main = "pressable inline-flex min-h-14 w-full items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-primary px-3 font-display text-lg font-bold text-primary-foreground shadow-[0_4px_0_var(--accent-step)]";
+  const link = "inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-semibold text-muted-foreground underline-offset-4 hover:underline";
+  return (
+    <article id={`exercicio-${index}`} {...swipe} aria-label={`Modo foco: ${ex.name}`}
+      className="focus-overlay fixed inset-0 z-50 flex flex-col overflow-y-auto overscroll-contain bg-background text-foreground animate-fade-up">
+      <div className="sticky top-0 z-10 bg-background/95 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur-xl">
+        <div className="mx-auto flex max-w-lg items-center gap-3">
+          <button type="button" onClick={onExit} aria-label="Sair do modo foco" title="Sair do foco"
+            className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><Minimize2 className="h-5 w-5" /></button>
+          <WorkoutClock startedAt={startedAt} pausedMs={pausedMs} className="type-number text-lg tabular-nums" />
+          <div className="flex min-w-0 flex-1 gap-1" aria-hidden>
+            {segments.map((s, j) => (
+              <span key={j} className={`h-1.5 flex-1 rounded-full ${s === "done" ? "bg-reward" : s === "now" ? "bg-foreground" : "bg-surface-3"}`} />
+            ))}
+          </div>
+          <span className="shrink-0 text-sm font-bold tabular-nums">{index + 1}/{count}</span>
+        </div>
+      </div>
+      <div className="relative mx-auto w-full max-w-lg">
+        <ExerciseMedia exercise={ex} fill onOpen={onDetails} className="h-[34vh] max-h-80 min-h-52 w-full sm:rounded-2xl" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 pb-3 pr-16 pt-14 text-white sm:rounded-b-2xl">
+          <p className="text-xs font-bold text-reward">{label}</p>
+          <h2 className="font-display text-2xl font-extrabold leading-tight">{ex.name}</h2>
+        </div>
+      </div>
+      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
+        <div className="flex items-start gap-2.5 rounded-2xl border border-border bg-card px-3 py-2.5">
+          <button type="button" onClick={() => { unlockVoice(); speak(tip); }} aria-label="Ouvir a dica do coach"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Mic className="h-4 w-4" /></button>
+          <p className="min-w-0 flex-1 self-center text-sm leading-snug">{tip}</p>
+          <button type="button" onClick={() => onVoice(!voice)} aria-pressed={voice} aria-label={voice ? "Desligar a voz" : "Ligar a voz"}
+            className={`-my-1 grid h-11 w-9 shrink-0 place-items-center ${voice ? "text-foreground" : "text-muted-foreground"}`}>
+            {voice ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+          </button>
+        </div>
+
+        {resting ? (
+          <div className="relative overflow-hidden rounded-2xl bg-muted px-4 py-3" role="timer" aria-label={`Descanso: ${formatDuration(left + 999)}`}>
+            <div className="absolute inset-y-0 left-0 border-r-[3px] border-reward bg-brand-soft transition-[width] duration-300" style={{ width: `${Math.min(100, (left / restTotal) * 100)}%` }} aria-hidden />
+            <div className="relative flex items-center justify-between gap-3">
+              <div>
+                <span className="block text-xs font-semibold text-muted-foreground">Descanso</span>
+                <span className="block font-display text-5xl font-extrabold leading-none tabular-nums">{formatDuration(left + 999)}</span>
+              </div>
+              <div className="flex flex-col items-end gap-1.5">
+                <button type="button" onClick={() => onAdd(30)} className="min-h-11 rounded-xl border border-border bg-card px-4 text-sm font-bold tabular-nums">+30 s</button>
+                {completeHint && <span className="rounded-lg bg-card px-2 py-0.5 text-xs font-bold tabular-nums">Próxima: {completeHint}</span>}
+              </div>
+            </div>
+          </div>
+        ) : !allDone && (
+          <div className={`grid gap-2 ${perSide ? (reps !== null ? "grid-cols-3" : "grid-cols-2") : reps !== null ? "grid-cols-2" : "grid-cols-1"}`}>
+            {perSide ? (<>
+              <Stepper label="Esq. (kg)" aria={`peso do lado esquerdo em kg`} value={sides.l} onChange={(t) => onSide("l", t)} step={kgStep} decimals onEnter={() => onComplete?.()} />
+              <Stepper label="Dir. (kg)" aria={`peso do lado direito em kg`} value={sides.r} onChange={(t) => onSide("r", t)} step={kgStep} decimals onEnter={() => onComplete?.()} />
+            </>) : (
+              <Stepper label="Peso (kg)" aria="peso em kg" value={kg} onChange={onKg} step={kgStep} decimals onEnter={() => onComplete?.()} />
+            )}
+            {reps !== null && <Stepper label="Reps" aria="repetições" value={reps} onChange={onReps} step={1} decimals={false} onEnter={() => onComplete?.()} />}
+          </div>
+        )}
+
+        {extra}
+
+        <div className="flex flex-wrap justify-center gap-1.5" role="img" aria-label={`${setsDone} de ${total} séries feitas`}>
+          {Array.from({ length: total }, (_, s) => (
+            <span key={s} className={`grid h-9 w-9 place-items-center rounded-xl border-2 font-display text-sm font-bold ${
+              s < setsDone ? "border-transparent bg-reward text-on-reward" : s === setsDone ? "border-foreground" : "border-border text-muted-foreground"}`}>
+              {s < setsDone ? <Check className="h-4 w-4" strokeWidth={3} /> : s + 1}
+            </span>
+          ))}
+        </div>
+
+        <div className="grid grid-cols-[3rem_1fr_3rem] items-center gap-2">
+          <button type="button" onClick={onPrev} disabled={!onPrev} aria-label="Exercício anterior" className={round}><ChevronLeft className="h-6 w-6" /></button>
+          {resting ? (
+            <button type="button" onClick={onSkip} className={main}><SkipForward className="h-5 w-5" />Pular descanso</button>
+          ) : !allDone && onComplete ? (
+            <button type="button" onClick={onComplete} aria-label={`Concluir série ${setsDone + 1}${completeHint ? `, ${completeHint}` : ""}`} className={main}><Check className="h-5 w-5" strokeWidth={3} />Concluir série</button>
+          ) : onFinish ? (
+            <button type="button" onClick={onFinish} className={main}><CheckCheck className="h-5 w-5" />Concluir treino</button>
+          ) : onNext ? (
+            <button type="button" onClick={onNext} className={main}>Próximo exercício<ChevronRight className="h-5 w-5" /></button>
+          ) : <span />}
+          <button type="button" onClick={onNext} disabled={!onNext} aria-label="Próximo exercício" className={round}><ChevronRight className="h-6 w-6" /></button>
+        </div>
+        {!resting && !allDone && completeHint && <p className="-mt-1 text-center text-xs font-semibold text-muted-foreground tabular-nums">{completeHint}</p>}
+
+        {next && (
+          <button type="button" onClick={next.go} className="flex items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-card px-3 py-2.5 text-left">
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs text-muted-foreground">Depois</span>
+              <span className="block truncate text-sm font-bold">{next.name}</span>
+            </span>
+            <span className="shrink-0 text-xs font-semibold text-muted-foreground">{next.detail}</span>
+            <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+          </button>
+        )}
+
+        <div className="mt-auto flex flex-wrap justify-center gap-x-3">
+          {onUndo && <button type="button" onClick={onUndo} className={link}><RotateCcw className="h-4 w-4" />Desfazer série</button>}
+          {onSwap && <button type="button" onClick={onSwap} className={link}><ArrowLeftRight className="h-4 w-4" />Trocar</button>}
+          {onLater && <button type="button" onClick={onLater} className={link}><SkipForward className="h-4 w-4" />Aparelho ocupado</button>}
+          <button type="button" onClick={onDetails} className={link}><Info className="h-4 w-4" />Como fazer</button>
+        </div>
+        <SpotifyBar />
+      </div>
+    </article>
   );
 }
 
