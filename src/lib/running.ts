@@ -473,6 +473,9 @@ export type RunMatch = { workout: RunWorkout; activity: StravaActivity | null; s
 /**
  * Pairs each planned workout with a run from Strava: the run on the same day first, then a run on another day
  * of the same week goes to the closest workout still open (so moving a run to another day still counts).
+ * A run on the workout's own day always counts as done (2026-12-13): on a run day the person may go out and
+ * test a 5 km instead of the planned session, and that run takes the workout's place. A run from another day
+ * still needs 80% of the planned distance (or time), else it is partial.
  */
 export function matchWeek(week: RunWeek, activities: StravaActivity[], todayIso: string, p: Paces): RunMatch[] {
   const end = addDays(week.start, 7);
@@ -492,7 +495,7 @@ export function matchWeek(week: RunWeek, activities: StravaActivity[], todayIso:
     const a = byWorkout.get(w) ?? null;
     let status: RunStatus;
     if (a) {
-      const enough = w.km ? a.distanceM / 1000 >= w.km * 0.8 : a.movingS / 60 >= (w.minutes - 10) * 0.8;
+      const enough = a.date === w.date || (w.km ? a.distanceM / 1000 >= w.km * 0.8 : a.movingS / 60 >= (w.minutes - 10) * 0.8);
       status = enough ? "done" : "partial";
     } else status = w.date < todayIso ? "missed" : w.date === todayIso ? "today" : "planned";
     return { workout: w, activity: a, status, paceNote: a ? paceNote(w, a, p) : null };
@@ -505,6 +508,41 @@ function paceNote(w: RunWorkout, a: StravaActivity, p: Paces) {
   if (pace < p.E - 10) return `${formatPace(pace)} /km, mais rápido que o leve`;
   if (pace > p.easySlow + 30) return `${formatPace(pace)} /km, bem devagar`;
   return `${formatPace(pace)} /km, dentro da zona leve`;
+}
+
+/** What a Strava run says about the person: pace, the 5 km it holds and the VDOT, against the plan and earlier runs. */
+export type RunPerformance = {
+  km: number;
+  seconds: number;
+  pace: number;
+  /** Time for 5 km at this run's pace, when the run covered 5 km (4.95 km or more, GPS rounding). */
+  fiveK: number | null;
+  /** The best earlier 5 km (same rule) of the activities given, to compare with. */
+  bestFiveK: number | null;
+  /** Daniels VDOT of the run (runs of 3 km or more, outdoors). */
+  vdot: number | null;
+  /** Planned distance it replaced, when it differs by 10% or more. */
+  plannedKm: number | null;
+};
+
+const FIVE_K_MIN = 4950;
+const fiveKOf = (a: StravaActivity) => (isRun(a) && a.sport !== "VirtualRun" && a.distanceM >= FIVE_K_MIN && a.movingS > 0 ? (a.movingS * 5000) / a.distanceM : null);
+
+export function runPerformance(a: StravaActivity, w: RunWorkout | null, history: StravaActivity[]): RunPerformance {
+  const km = a.distanceM / 1000;
+  const fiveK = fiveKOf(a);
+  let bestFiveK: number | null = null;
+  for (const b of history) {
+    if (b.id === a.id || b.start >= a.start) continue;
+    const f = fiveKOf(b);
+    if (f !== null && (bestFiveK === null || f < bestFiveK)) bestFiveK = f;
+  }
+  const v = a.sport !== "VirtualRun" && a.distanceM >= 3000 && a.movingS >= 600 ? vdotOf(a.distanceM, a.movingS) : null;
+  return {
+    km, seconds: a.movingS, pace: km ? a.movingS / km : 0, fiveK, bestFiveK,
+    vdot: v !== null && v > 20 && v < 85 ? Math.round(v * 10) / 10 : null,
+    plannedKm: w && w.km && Math.abs(km - w.km) / w.km >= 0.1 ? w.km : null,
+  };
 }
 
 /** The workout of the day, or the next one. */

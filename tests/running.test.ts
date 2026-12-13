@@ -1,7 +1,7 @@
 // Running coach maths (src/lib/running.ts): VDOT, paces, the plan and matching Strava runs to it.
 import { describe, expect, test } from "bun:test";
 import {
-  addDays, buildPlan, estimateVdot, formatPace, matchWeek, mondayOf, moveWorkout, pacesFor, planLength, RUN_GOALS,
+  addDays, buildPlan, estimateVdot, formatPace, matchWeek, mondayOf, runPerformance, moveWorkout, pacesFor, planLength, RUN_GOALS,
   setWeekdays, vdotForPace, vdotOf, weekdaysFor, type RunPlanConfig,
 } from "@/lib/running";
 import type { StravaActivity } from "@/lib/strava";
@@ -148,9 +148,13 @@ describe("matchWeek (corridas do Strava no plano)", () => {
     const m = matchWeek(week, [run({ date: w1!.date, distanceM: w1!.km * 1000 * 0.85, movingS: 2000 })], "2026-12-12", p);
     expect(m[0]!.status).toBe("done");
   });
-  test("menos de 80% fica parcial", () => {
+  test("corrida no dia do treino conta como feita mesmo diferente do plano (teste de 5 km)", () => {
     const m = matchWeek(week, [run({ date: w1!.date, distanceM: w1!.km * 1000 * 0.5, movingS: 1200 })], "2026-12-12", p);
-    expect(m[0]!.status).toBe("partial");
+    expect(m[0]!.status).toBe("done");
+  });
+  test("corrida de outro dia com menos de 80% fica parcial", () => {
+    const m = matchWeek(week, [run({ date: addDays(w2!.date, 1), distanceM: w2!.km * 1000 * 0.5, movingS: 1200 })], "2026-12-12", p);
+    expect(m[1]!.status).toBe("partial");
   });
   test("corrida em outro dia vai para o treino aberto mais próximo", () => {
     const m = matchWeek(week, [run({ date: addDays(w2!.date, 1), distanceM: 20000, movingS: 7000 })], "2026-12-12", p);
@@ -161,5 +165,24 @@ describe("matchWeek (corridas do Strava no plano)", () => {
     expect(m[0]!.status).toBe("missed");
     expect(m[1]!.status).toBe("today");
     expect(m.at(-1)!.status).toBe("planned");
+  });
+});
+
+describe("runPerformance (desempenho da corrida do Strava)", () => {
+  test("5 km: tempo, melhor anterior e VDOT", () => {
+    const before = run({ id: 1, date: "2026-11-20", start: "2026-11-20T06:00:00Z", distanceM: 5010, movingS: 1694 });
+    const now = run({ id: 2, date: "2026-12-13", start: "2026-12-13T06:00:00Z", distanceM: 5000, movingS: 1650 });
+    const perf = runPerformance(now, null, [before, now]);
+    expect(perf.fiveK).toBe(1650);
+    expect(Math.round(perf.bestFiveK!)).toBe(1691);
+    expect(perf.vdot).toBeGreaterThan(30);
+    expect(perf.plannedKm).toBeNull();
+  });
+  test("corrida curta não tem 5 km e mostra a distância planejada que substituiu", () => {
+    const c = config({ start: "2026-11-30" });
+    const w = buildPlan(c)[0]!.workouts[0]!;
+    const perf = runPerformance(run({ distanceM: 2000, movingS: 700 }), w, []);
+    expect(perf.fiveK).toBeNull();
+    expect(perf.plannedKm).toBe(w.km);
   });
 });

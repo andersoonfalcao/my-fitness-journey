@@ -12,7 +12,7 @@ import { useAuth } from "@/lib/auth";
 import type { Group } from "@/lib/exercises";
 import { deloadRuns, DELOAD_KEY, type Deload } from "@/lib/deload";
 import {
-  addDays, baseWeeksFor, buildPlan, estimateVdot, fmtKm, formatPace, goalById, gpsDistance, isRun, matchWeek, mondayOf, moveWorkout, nextWorkout, pacesFor,
+  addDays, baseWeeksFor, buildPlan, estimateVdot, fmtKm, formatPace, goalById, gpsDistance, isRun, matchWeek, mondayOf, moveWorkout, nextWorkout, pacesFor, runPerformance,
   planLength, recentWeeklyKm, RUN_GOALS, RUN_PLAN_KEY, segmentsOf, setWeekdays, vdotForPace, vdotOf, weekdaysFor, weekOf, ZONE_LABEL, zonePace,
   type Paces, type RunGoalId, type RunMatch, type RunPlanConfig, type RunSegment, type RunWeek, type RunWorkout, type Zone,
 } from "@/lib/running";
@@ -123,7 +123,8 @@ export function RunCoach() {
         </Callout>
       )}
 
-      {view === "hoje" && <TodayView plan={plan} runs={runs} paces={paces} onStart={setGuided} onMove={setMoving} finished={finished} onNew={() => setPicking(true)} guidedToday={finishedRuns[t] ?? null} />}
+      {view === "hoje" && <TodayView plan={plan} runs={runs} paces={paces} onStart={setGuided} onMove={setMoving} finished={finished} onNew={() => setPicking(true)} guidedToday={finishedRuns[t] ?? null}
+        vdot={config.vdot} onUseVdot={(vdot) => { setConfig({ ...config, vdot }); toast.success("Ritmos atualizados pela sua corrida"); }} />}
       {view === "semana" && <WeekView week={week ?? plan[0] ?? null} runs={runs} paces={paces} onStart={setGuided} onMove={setMoving} guidedToday={finishedRuns[t] ?? null} />}
       {view === "plano" && <PlanView plan={plan} runs={runs} paces={paces} config={config} />}
       {view === "progresso" && <ProgressView plan={plan} runs={runs} paces={paces} config={config} />}
@@ -285,7 +286,7 @@ function Stat({ value, label }: { value: string; label: string }) {
 }
 
 // ── Today ───────────────────────────────────────────────────────────────────
-function TodayView({ plan, runs, paces, onStart, onMove, finished, onNew, guidedToday }: { plan: RunWeek[]; runs: StravaActivity[]; paces: Paces; onStart: (w: RunWorkout) => void; onMove: (w: RunWorkout) => void; finished: boolean; onNew: () => void; guidedToday: GuidedFinish | null }) {
+function TodayView({ plan, runs, paces, onStart, onMove, finished, onNew, guidedToday, vdot, onUseVdot }: { plan: RunWeek[]; runs: StravaActivity[]; paces: Paces; onStart: (w: RunWorkout) => void; onMove: (w: RunWorkout) => void; finished: boolean; onNew: () => void; guidedToday: GuidedFinish | null; vdot: number; onUseVdot: (vdot: number) => void }) {
   const t = today();
   if (finished) {
     return <EmptyState icon={Check} title="Plano concluído" action={<Button onClick={onNew}>Escolher o próximo objetivo</Button>}>Seu último treino foi o teste. Escolha um novo objetivo e os ritmos partem do seu tempo atual.</EmptyState>;
@@ -321,9 +322,9 @@ function TodayView({ plan, runs, paces, onStart, onMove, finished, onNew, guided
           </p>
         </Card>
       )}
-      {todays?.activity && <DoneCard match={todays} />}
+      {todays?.activity && <DoneCard match={todays} runs={runs} vdot={vdot} onUseVdot={onUseVdot} />}
       {shown && <WorkoutCard workout={shown} paces={paces} isToday={shown.date === t} onStart={() => onStart(shown)} onMove={() => onMove(shown)} />}
-      {!todays?.activity && lastDone && <DoneCard match={lastDone} />}
+      {!todays?.activity && lastDone && <DoneCard match={lastDone} runs={runs} vdot={vdot} onUseVdot={onUseVdot} />}
       {shown && shown.date !== t && <p className="text-sm text-muted-foreground">Hoje não tem corrida no plano. Se correr mesmo assim, o Forma encaixa a corrida no treino mais próximo da semana.</p>}
     </div>
   );
@@ -365,18 +366,48 @@ function WorkoutCard({ workout, paces, isToday, onStart, onMove }: { workout: Ru
   );
 }
 
-function DoneCard({ match }: { match: RunMatch }) {
+/** The Strava run that closed a workout, with what it says about the person: time, pace, heart rate, the 5 km and its VDOT. */
+function DoneCard({ match, runs, vdot, onUseVdot }: { match: RunMatch; runs: StravaActivity[]; vdot: number; onUseVdot: (vdot: number) => void }) {
   const a = match.activity!;
+  const perf = runPerformance(a, match.workout, runs);
+  const record = perf.fiveK !== null && (perf.bestFiveK === null || perf.fiveK < perf.bestFiveK - 1);
+  // Offer the run's VDOT for the plan when it is clearly faster than the one in use (a slower day is not a test result).
+  // From +1 the "Você ficou mais rápido" callout above already offers it (it reads the same outdoor runs).
+  const faster = perf.vdot !== null && perf.vdot >= vdot + 0.5 && perf.vdot < vdot + 1 && a.elevationM > 0;
   return (
     <Card padding="sm">
-      <Eyebrow tone="muted">{match.workout.date === today() ? "Hoje" : longDate(match.workout.date)}</Eyebrow>
-      <div className="mt-1 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-semibold">{match.workout.title}</p>
-          <p className="text-sm text-muted-foreground">{fmtKm(a.distanceM / 1000)} · {formatPace(a.movingS / (a.distanceM / 1000))} /km{match.paceNote ? ` · ${match.paceNote.split(", ")[1]}` : ""}</p>
-        </div>
+      <div className="flex items-center justify-between gap-3">
+        <Eyebrow tone="muted">{match.workout.date === today() ? "Hoje" : longDate(match.workout.date)} · seu desempenho</Eyebrow>
         <StatusBadge status={match.status} />
       </div>
+      <p className="mt-1 font-semibold">{a.name || match.workout.title}</p>
+      <p className="text-sm text-muted-foreground">
+        {perf.plannedKm !== null ? `No lugar do treino do plano: ${match.workout.title.toLowerCase()}` : match.workout.title}
+        {match.paceNote && perf.plannedKm === null ? ` · ${match.paceNote.split(", ")[1]}` : ""}
+      </p>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        <Stat value={`${perf.km.toLocaleString("pt-BR", { maximumFractionDigits: 2 })} km`} label="distância" />
+        <Stat value={clock(Math.round(perf.seconds))} label="tempo" />
+        <Stat value={perf.pace ? formatPace(perf.pace) : "—"} label="ritmo /km" />
+        {a.avgHr ? <Stat value={`${Math.round(a.avgHr)} bpm`} label="FC média" /> : null}
+        {a.cadence ? <Stat value={`${Math.round(a.cadence * 2)} ppm`} label="cadência" /> : null}
+        {a.elevationM > 0 ? <Stat value={`${Math.round(a.elevationM)} m`} label="subida" /> : null}
+      </div>
+      {perf.fiveK !== null && (
+        <div className="mt-3 rounded-2xl bg-muted px-3 py-2.5 text-sm">
+          <p>
+            <b>5 km em {clock(Math.round(perf.fiveK))}</b>
+            {record ? (perf.bestFiveK !== null ? `: seu melhor 5 km, ${clock(Math.round(perf.bestFiveK - perf.fiveK))} mais rápido que o anterior (${clock(Math.round(perf.bestFiveK))}).` : ": seu primeiro 5 km registrado.")
+              : perf.bestFiveK !== null ? `. Seu melhor segue ${clock(Math.round(perf.bestFiveK))}.` : "."}
+          </p>
+          {perf.vdot !== null && <p className="text-muted-foreground">Equivale a VDOT {Math.round(perf.vdot)} (o plano usa {Math.round(vdot)}).</p>}
+        </div>
+      )}
+      {faster && (
+        <Button size="sm" variant="outline" className="mt-3 w-full" onClick={() => onUseVdot(perf.vdot!)}>
+          <TrendingUp /> Usar essa corrida nos meus ritmos
+        </Button>
+      )}
       <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><span className="h-3 w-3 rounded-sm bg-strava" aria-hidden />Marcado pela corrida do Strava{a.date !== match.workout.date ? ` de ${longDate(a.date)}` : ""}</p>
     </Card>
   );

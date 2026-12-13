@@ -2,7 +2,7 @@
 // opening it. The new activity is added to the user's month document (`forma.strava.YYYY-MM`, the same one the app's
 // sync fills), joined with a cardio started in the app, and a notice tells which run of the plan it completed.
 // The subscription is created by the cron, once, with the app's Strava client (one subscription per app).
-import { buildPlan, formatPace, matchWeek, pacesFor, weekOf, type RunPlanConfig } from "../../src/lib/running";
+import { buildPlan, formatPace, matchWeek, pacesFor, runPerformance, weekOf, type RunPlanConfig } from "../../src/lib/running";
 import { cardioKey, joinCardio, type CardioRecord } from "../../src/lib/cardio-core";
 import { sportLabel, type StravaActivity } from "../../src/lib/strava-types";
 import { pushUser, readUserDocs, userIdToken, userRefreshToken, writeUserDocs, type Message, type NotifyEnv } from "./notify";
@@ -100,7 +100,13 @@ export function noticeFor(a: StravaActivity, plan: RunPlanConfig | null, monthAc
   if (plan) {
     const week = weekOf(buildPlan(plan), a.date);
     const match = week ? matchWeek(week, monthActivities, today, pacesFor(plan.vdot)).find((m) => m.activity?.id === a.id) : undefined;
-    if (match?.status === "done") return { title: "Corrida registrada pelo Strava", body: `${base}${pace}. ${match.workout.title}: feito ✅`, tag: `forma-strava-${a.id}`, url };
+    if (match?.status === "done") {
+      // A 5 km test on a run day closes the workout too; the push says the 5 km time (records are judged in the app,
+      // which reads three months of runs; the Worker only has two).
+      const perf = runPerformance(a, match.workout, []);
+      const five = perf.fiveK === null ? "" : ` 5 km em ${clock(Math.round(perf.fiveK))}.`;
+      return { title: "Corrida registrada pelo Strava", body: `${base}${pace}. ${match.workout.title}: feito ✅${five}`, tag: `forma-strava-${a.id}`, url };
+    }
     if (match?.status === "partial") {
       const goal = match.workout.km ? ` (${km(a.distanceM)} de ${match.workout.km.toLocaleString("pt-BR")} km)` : "";
       return { title: "Corrida registrada pelo Strava", body: `${base}${pace}. ${match.workout.title}: parcial${goal}.`, tag: `forma-strava-${a.id}`, url };

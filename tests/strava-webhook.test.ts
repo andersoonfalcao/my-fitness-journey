@@ -31,9 +31,13 @@ describe("noticeFor", () => {
     expect(m.body).toContain(`${first.title}: feito`);
     expect(m.url).toBe("/treinos?aba=corrida");
   });
-  test("corrida curta fica parcial", () => {
+  test("corrida diferente no dia do treino também conta como feita", () => {
     const a = toAppActivity(api({ distance: first.km * 400 }));
-    expect(noticeFor(a, plan, [a], first.date)!.body).toContain("parcial");
+    expect(noticeFor(a, plan, [a], first.date)!.body).toContain(`${first.title}: feito`);
+  });
+  test("5 km no dia do treino diz o tempo dos 5 km", () => {
+    const a = toAppActivity(api({ distance: 5000, moving_time: 1650 }));
+    expect(noticeFor(a, plan, [a], first.date)!.body).toContain("5 km em 27:30.");
   });
   test("sem plano de corrida só diz a distância e o ritmo", () => {
     const a = toAppActivity(api({ distance: 5000, moving_time: 1800 }));
