@@ -8,6 +8,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { buttonVariants } from "@/components/ui/button";
 import { useEffect, useState, type ReactNode } from "react";
 import { readLive } from "@/lib/run-live";
+import { watchKeyboard } from "@/lib/keyboard-fix";
 import { syncPush, useSettings } from "@/lib/push";
 import { NoticeList, useNoticeCount } from "@/components/NoticeCenter";
 import { QuickLog } from "@/components/QuickLog";
@@ -115,45 +116,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // iPhone: after the keyboard closes, Safari can leave the page shifted by the keyboard's height and the
-  // fixed tab bar floats in the middle of the screen. Re-applying the scroll makes it lay fixed elements out
-  // again; when it still doesn't, --tabbar-drop pushes the bar down by the gap between the bottom of what is on
-  // screen (visualViewport) and the bottom fixed elements use (innerHeight). Never while typing, so the keyboard
-  // still covers the bar as usual.
-  useEffect(() => {
-    const vv = window.visualViewport;
-    const root = document.documentElement;
-    const typing = () => {
-      const el = document.activeElement;
-      return el instanceof HTMLElement && el.matches("input, textarea, select, [contenteditable='true']");
-    };
-    const place = () => {
-      const gap = vv && !typing() ? Math.round(vv.offsetTop + vv.height - window.innerHeight) : 0;
-      root.style.setProperty("--tabbar-drop", `${gap > 1 ? gap : 0}px`);
-    };
-    const realign = () => {
-      if (!typing()) window.scrollTo(window.scrollX, window.scrollY);
-      place();
-    };
-    place();
-    const timers: number[] = [];
-    // The keyboard takes a moment to slide away: check again while it does.
-    const onFocusOut = () => [100, 400, 800].forEach((ms) => timers.push(window.setTimeout(realign, ms)));
-    document.addEventListener("focusout", onFocusOut);
-    document.addEventListener("focusin", place);
-    vv?.addEventListener("resize", realign);
-    vv?.addEventListener("scroll", place);
-    window.addEventListener("scroll", place, { passive: true });
-    return () => {
-      timers.forEach(clearTimeout);
-      document.removeEventListener("focusout", onFocusOut);
-      document.removeEventListener("focusin", place);
-      vv?.removeEventListener("resize", realign);
-      vv?.removeEventListener("scroll", place);
-      window.removeEventListener("scroll", place);
-      root.style.removeProperty("--tabbar-drop");
-    };
-  }, []);
+  // iPhone: keeps the tab bar on the bottom edge after the keyboard closes (see keyboard-fix.ts).
+  useEffect(watchKeyboard, []);
 
   return (
     <div className="min-h-screen pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0">
