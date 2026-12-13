@@ -1911,16 +1911,16 @@ function Stepper({ label, value, onChange, step, decimals, aria, onEnter }: {
     const next = Math.max(0, Math.round(((Number.isFinite(n) ? n : 0) + dir * step) * 100) / 100);
     onChange(decimals ? kgInput(next) : String(Math.max(1, Math.round(next))));
   };
-  const btn = "grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-muted text-foreground active:scale-95 transition-transform";
+  const btn = "grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-muted text-foreground active:scale-95 transition-transform";
   return (
-    <div className="min-w-0 rounded-2xl border border-border bg-card px-1.5 pb-1.5 pt-1">
-      <span className="block px-1 text-xs font-semibold text-muted-foreground">{label}</span>
+    <div className="min-w-0 rounded-2xl border border-border bg-card px-1.5 pb-1 pt-0.5">
+      <span className="block px-1 text-[0.6875rem] font-semibold leading-4 text-muted-foreground">{label}</span>
       <div className="flex items-center gap-1">
         <button type="button" onClick={() => bump(-1)} aria-label={`Diminuir ${aria}`} className={btn}><Minus className="h-5 w-5" /></button>
         <input aria-label={aria} inputMode={decimals ? "decimal" : "numeric"} value={value} placeholder="0"
           onChange={(event) => onChange(event.target.value)} onFocus={(event) => event.target.select()}
           onKeyDown={(event) => event.key === "Enter" && onEnter()}
-          className="w-full min-w-[3ch] flex-1 bg-transparent text-center font-display text-2xl font-extrabold tabular-nums outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-ring" />
+          className="w-full min-w-[3ch] flex-1 bg-transparent text-center font-display text-xl font-extrabold tabular-nums outline-none focus-visible:rounded-lg focus-visible:ring-2 focus-visible:ring-ring" />
         <button type="button" onClick={() => bump(1)} aria-label={`Aumentar ${aria}`} className={btn}><Plus className="h-5 w-5" /></button>
       </div>
     </div>
@@ -1960,13 +1960,14 @@ function FocusExercise({ ex, index, count, segments, startedAt, pausedMs, setsDo
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ex.id]);
   const label = resting ? `Descansando · série ${setsDone + 1} a seguir` : allDone ? "Exercício concluído" : `Agora · série ${setsDone + 1} de ${total}`;
-  const round = "grid h-12 w-12 shrink-0 place-items-center rounded-full border border-border bg-card disabled:opacity-40";
-  const main = "pressable inline-flex min-h-14 w-full items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-primary px-3 font-display text-lg font-bold text-primary-foreground shadow-[0_4px_0_var(--accent-step)]";
-  const link = "inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-semibold text-muted-foreground underline-offset-4 hover:underline";
+  const round = "grid h-11 w-11 shrink-0 place-items-center rounded-full border border-border bg-card disabled:opacity-40";
+  const main = "pressable inline-flex min-h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-2xl bg-primary px-3 font-display text-lg font-bold text-primary-foreground shadow-[0_4px_0_var(--accent-step)]";
+  const link = "inline-flex min-h-9 items-center gap-1 px-1 text-xs font-semibold text-muted-foreground underline-offset-4 hover:underline";
   return (
     <article id={`exercicio-${index}`} {...swipe} aria-label={`Modo foco: ${ex.name}`}
-      className="focus-overlay fixed inset-0 z-50 flex flex-col overflow-y-auto overscroll-contain bg-background text-foreground animate-fade-up">
-      <div className="sticky top-0 z-10 bg-background/95 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] backdrop-blur-xl">
+      className="focus-overlay fixed inset-0 z-50 flex h-[100dvh] flex-col overflow-y-auto overscroll-contain bg-background text-foreground animate-fade-up">
+      {/* One screen, no scrolling (2026-12-13): every control keeps its size and the photo takes the height left. */}
+      <div className="shrink-0 bg-background px-4 pb-1 pt-[max(0.25rem,env(safe-area-inset-top))]">
         <div className="mx-auto flex max-w-lg items-center gap-3">
           <button type="button" onClick={onExit} aria-label="Sair do modo foco" title="Sair do foco"
             className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"><Minimize2 className="h-5 w-5" /></button>
@@ -1979,31 +1980,31 @@ function FocusExercise({ ex, index, count, segments, startedAt, pausedMs, setsDo
           <span className="shrink-0 text-sm font-bold tabular-nums">{index + 1}/{count}</span>
         </div>
       </div>
-      <div className="relative mx-auto w-full max-w-lg">
-        <ExerciseMedia exercise={ex} fill onOpen={onDetails} className="h-[34vh] max-h-80 min-h-52 w-full sm:rounded-2xl" />
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 pb-3 pr-16 pt-14 text-white sm:rounded-b-2xl">
+      <div className="relative mx-auto min-h-28 w-full max-w-lg flex-1">
+        <ExerciseMedia exercise={ex} fill onOpen={onDetails} className="absolute inset-0 h-full w-full sm:rounded-2xl" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 pb-2 pr-16 pt-10 text-white sm:rounded-b-2xl">
           <p className="text-xs font-bold text-reward">{label}</p>
-          <h2 className="font-display text-2xl font-extrabold leading-tight">{ex.name}</h2>
+          <h2 className="line-clamp-2 font-display text-xl font-extrabold leading-tight">{ex.name}</h2>
         </div>
       </div>
-      <div className="mx-auto flex w-full max-w-lg flex-1 flex-col gap-3 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-3">
-        <div className="flex items-start gap-2.5 rounded-2xl border border-border bg-card px-3 py-2.5">
+      <div className="mx-auto flex w-full max-w-lg shrink-0 flex-col gap-2 px-4 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+        <div className="flex items-center gap-2 rounded-2xl border border-border bg-card px-2.5 py-1.5">
           <button type="button" onClick={() => { unlockVoice(); speak(tip); }} aria-label="Ouvir a dica do coach"
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Mic className="h-4 w-4" /></button>
-          <p className="min-w-0 flex-1 self-center text-sm leading-snug">{tip}</p>
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Mic className="h-4 w-4" /></button>
+          <p className="line-clamp-2 min-w-0 flex-1 text-[0.8125rem] leading-snug" title={tip}>{tip}</p>
           <button type="button" onClick={() => onVoice(!voice)} aria-pressed={voice} aria-label={voice ? "Desligar a voz" : "Ligar a voz"}
-            className={`-my-1 grid h-11 w-9 shrink-0 place-items-center ${voice ? "text-foreground" : "text-muted-foreground"}`}>
+            className={`-my-1 grid h-10 w-8 shrink-0 place-items-center ${voice ? "text-foreground" : "text-muted-foreground"}`}>
             {voice ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </button>
         </div>
 
         {resting ? (
-          <div className="relative overflow-hidden rounded-2xl bg-muted px-4 py-3" role="timer" aria-label={`Descanso: ${formatDuration(left + 999)}`}>
+          <div className="relative overflow-hidden rounded-2xl bg-muted px-4 py-2" role="timer" aria-label={`Descanso: ${formatDuration(left + 999)}`}>
             <div className="absolute inset-y-0 left-0 border-r-[3px] border-reward bg-brand-soft transition-[width] duration-300" style={{ width: `${Math.min(100, (left / restTotal) * 100)}%` }} aria-hidden />
             <div className="relative flex items-center justify-between gap-3">
               <div>
                 <span className="block text-xs font-semibold text-muted-foreground">Descanso</span>
-                <span className="block font-display text-5xl font-extrabold leading-none tabular-nums">{formatDuration(left + 999)}</span>
+                <span className="block font-display text-4xl font-extrabold leading-none tabular-nums">{formatDuration(left + 999)}</span>
               </div>
               <div className="flex flex-col items-end gap-1.5">
                 <button type="button" onClick={() => onAdd(30)} className="min-h-11 rounded-xl border border-border bg-card px-4 text-sm font-bold tabular-nums">+30 s</button>
@@ -2012,20 +2013,20 @@ function FocusExercise({ ex, index, count, segments, startedAt, pausedMs, setsDo
             </div>
           </div>
         ) : !allDone && (
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             {onPerSide && (
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-semibold text-muted-foreground">Peso</span>
-                <span role="group" aria-label="Como registrar o peso" className="inline-flex rounded-xl bg-muted p-1 text-sm font-bold">
+                <span className="text-xs font-semibold text-muted-foreground">Peso</span>
+                <span role="group" aria-label="Como registrar o peso" className="inline-flex rounded-xl bg-muted p-0.5 text-xs font-bold">
                   {([[false, "Único"], [true, "Por lado"]] as const).map(([value, text]) => (
                     <button key={text} type="button" aria-pressed={perSide === value} onClick={() => onPerSide(value)}
-                      className={`min-h-9 rounded-lg px-3.5 ${perSide === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>{text}</button>
+                      className={`min-h-8 rounded-lg px-3 ${perSide === value ? "bg-card text-foreground shadow-sm" : "text-muted-foreground"}`}>{text}</button>
                   ))}
                 </span>
               </div>
             )}
             {/* Per side: left and right share a row and reps get their own, so no number is squeezed between − and +. */}
-            <div className={`grid gap-2 ${perSide || reps !== null ? "grid-cols-2" : "grid-cols-1"}`}>
+            <div className={`grid gap-1.5 ${perSide || reps !== null ? "grid-cols-2" : "grid-cols-1"}`}>
               {perSide ? (<>
                 <Stepper label="Esquerdo (kg)" aria="peso do lado esquerdo em kg" value={sides.l} onChange={(t) => onSide("l", t)} step={kgStep} decimals onEnter={() => onComplete?.()} />
                 <Stepper label="Direito (kg)" aria="peso do lado direito em kg" value={sides.r} onChange={(t) => onSide("r", t)} step={kgStep} decimals onEnter={() => onComplete?.()} />
@@ -2043,16 +2044,19 @@ function FocusExercise({ ex, index, count, segments, startedAt, pausedMs, setsDo
 
         {extra}
 
-        <div className="flex flex-wrap justify-center gap-1.5" role="img" aria-label={`${setsDone} de ${total} séries feitas`}>
+        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-1.5" role="img" aria-label={`${setsDone} de ${total} séries feitas`}>
           {Array.from({ length: total }, (_, s) => (
-            <span key={s} className={`grid h-9 w-9 place-items-center rounded-xl border-2 font-display text-sm font-bold ${
+            <span key={s} className={`grid h-8 w-8 place-items-center rounded-xl border-2 font-display text-sm font-bold ${
               s < setsDone ? "border-transparent bg-reward text-on-reward" : s === setsDone ? "border-foreground" : "border-border text-muted-foreground"}`}>
               {s < setsDone ? <Check className="h-4 w-4" strokeWidth={3} /> : s + 1}
             </span>
           ))}
         </div>
+        {!resting && !allDone && completeHint && <span className="min-w-0 truncate text-xs font-semibold text-muted-foreground tabular-nums">{completeHint}</span>}
+        </div>
 
-        <div className="grid grid-cols-[3rem_1fr_3rem] items-center gap-2">
+        <div className="grid grid-cols-[2.75rem_1fr_2.75rem] items-center gap-2">
           <button type="button" onClick={onPrev} disabled={!onPrev} aria-label="Exercício anterior" className={round}><ChevronLeft className="h-6 w-6" /></button>
           {resting ? (
             <button type="button" onClick={onSkip} className={main}><SkipForward className="h-5 w-5" />Pular descanso</button>
@@ -2065,24 +2069,20 @@ function FocusExercise({ ex, index, count, segments, startedAt, pausedMs, setsDo
           ) : <span />}
           <button type="button" onClick={onNext} disabled={!onNext} aria-label="Próximo exercício" className={round}><ChevronRight className="h-6 w-6" /></button>
         </div>
-        {!resting && !allDone && completeHint && <p className="-mt-1 text-center text-xs font-semibold text-muted-foreground tabular-nums">{completeHint}</p>}
 
         {next && (
-          <button type="button" onClick={next.go} className="flex items-center gap-3 rounded-2xl border border-dashed border-line-strong bg-card px-3 py-2.5 text-left">
-            <span className="min-w-0 flex-1">
-              <span className="block text-xs text-muted-foreground">Depois</span>
-              <span className="block truncate text-sm font-bold">{next.name}</span>
-            </span>
+          <button type="button" onClick={next.go} className="flex min-h-10 items-center gap-2 rounded-xl border border-dashed border-line-strong bg-card px-3 py-1 text-left">
+            <span className="min-w-0 flex-1 truncate text-sm"><span className="text-muted-foreground">Depois: </span><b>{next.name}</b></span>
             <span className="shrink-0 text-xs font-semibold text-muted-foreground">{next.detail}</span>
-            <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
           </button>
         )}
 
-        <div className="mt-auto flex flex-wrap justify-center gap-x-3">
-          {onUndo && <button type="button" onClick={onUndo} className={link}><RotateCcw className="h-4 w-4" />Desfazer série</button>}
-          {onSwap && <button type="button" onClick={onSwap} className={link}><ArrowLeftRight className="h-4 w-4" />Trocar</button>}
-          {onLater && <button type="button" onClick={onLater} className={link}><SkipForward className="h-4 w-4" />Aparelho ocupado</button>}
-          <button type="button" onClick={onDetails} className={link}><Info className="h-4 w-4" />Como fazer</button>
+        <div className="-my-1 flex flex-nowrap justify-center gap-x-2 overflow-hidden">
+          {onUndo && <button type="button" onClick={onUndo} className={link}><RotateCcw className="h-3.5 w-3.5" />Desfazer</button>}
+          {onSwap && <button type="button" onClick={onSwap} className={link}><ArrowLeftRight className="h-3.5 w-3.5" />Trocar</button>}
+          {onLater && <button type="button" onClick={onLater} className={link}><SkipForward className="h-3.5 w-3.5" />Ocupado</button>}
+          <button type="button" onClick={onDetails} className={link}><Info className="h-3.5 w-3.5" />Como fazer</button>
         </div>
         <SpotifyBar />
       </div>
