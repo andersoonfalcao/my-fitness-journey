@@ -97,7 +97,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "apple-mobile-web-app-title", content: "forma" },
       { name: "apple-mobile-web-app-capable", content: "yes" },
       { name: "mobile-web-app-capable", content: "yes" },
-      { name: "apple-mobile-web-app-status-bar-style", content: "default" },
+      // apple-mobile-web-app-status-bar-style is set by THEME_BOOT_SCRIPT (black bar in dark mode, white in light).
     ],
     links: [
       { rel: "stylesheet", href: appCss },
