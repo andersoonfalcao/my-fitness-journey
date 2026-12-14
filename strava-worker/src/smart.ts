@@ -6,7 +6,7 @@
 // Once a day, after 05:00 local, the day's times are worked out from their documents and kept in KV (`smart:{uid}`).
 import { buildPlan, weekOf, type RunPlanConfig } from "../../src/lib/running";
 import type { StravaActivity } from "../../src/lib/strava-types";
-import { localNow, push, readUserDocs, type Message, type Meta, type NotifyEnv, type Smart, type Stored } from "./notify";
+import { listPushKeys, localNow, push, readUserDocs, type Message, type Meta, type PushKey, type NotifyEnv, type Smart, type Stored } from "./notify";
 
 type Plan = { date: string; runAt?: number; runTitle?: string; runKm?: number; bedAt?: number; wakeAt?: number; sent: string[] };
 
@@ -92,20 +92,15 @@ export function weightNotice(weights: Weight[], today: string, goal: number | un
 }
 
 /** Cron: each device with coach notices on gets those due in this run (each once a day, within an hour of its time). */
-export async function runSmart(env: NotifyEnv) {
+export async function runSmart(env: NotifyEnv, keys?: PushKey[]) {
   const byUser = new Map<string, { key: string; meta: Meta; stored: Stored }[]>();
-  let cursor: string | undefined;
-  do {
-    const page: KVNamespaceListResult<Meta> = await env.TOKENS.list<Meta>({ prefix: "push:", cursor });
-    for (const k of page.keys) {
-      if (!k.metadata?.smart) continue;
-      const stored = await env.TOKENS.get<Stored>(k.name, "json");
-      if (!stored?.smart) continue;
-      const uid = k.name.split(":")[1]!;
-      byUser.set(uid, [...(byUser.get(uid) ?? []), { key: k.name, meta: k.metadata, stored }]);
-    }
-    cursor = page.list_complete ? undefined : page.cursor;
-  } while (cursor);
+  for (const k of keys ?? (await listPushKeys(env))) {
+    if (!k.metadata?.smart) continue;
+    const stored = await env.TOKENS.get<Stored>(k.name, "json");
+    if (!stored?.smart) continue;
+    const uid = k.name.split(":")[1]!;
+    byUser.set(uid, [...(byUser.get(uid) ?? []), { key: k.name, meta: k.metadata, stored }]);
+  }
 
   for (const [uid, devices] of byUser) {
     await smartFor(env, uid, devices).catch((e) => console.log(`smart ${uid}: ${e}`));
