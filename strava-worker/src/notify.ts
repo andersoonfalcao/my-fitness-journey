@@ -185,28 +185,38 @@ const due = (time: string, minutes: number) => {
 };
 
 /** Cron (every 5 min): sends each device's daily reminder and custom reminders once, within an hour after their times. */
-export async function runDaily(env: NotifyEnv) {
+export type PushKey = { name: string; metadata?: Meta };
+
+/** Every device's push key with its metadata. Each page is one KV list, and the free plan allows 1,000 a day, so the
+ * cron lists once per run and shares the result (runDaily, runSmart, runBackups). */
+export async function listPushKeys(env: NotifyEnv): Promise<PushKey[]> {
+  const keys: PushKey[] = [];
   let cursor: string | undefined;
   do {
     const page: KVNamespaceListResult<Meta> = await env.TOKENS.list<Meta>({ prefix: "push:", cursor });
-    for (const k of page.keys) {
-      const meta = k.metadata;
-      if (!meta) continue;
-      const now = localNow(meta.tz);
-      const daily = meta.daily && meta.last !== now.date && due(meta.time, now.minutes);
-      if (!daily && !meta.custom) continue;
-      const stored = await env.TOKENS.get<Stored>(k.name, "json");
-      if (stored === null) continue;
-      const customDue = (stored.custom ?? []).filter((c) => c.on && (c.monthDay ? Number(now.date.slice(8)) === c.monthDay : c.days.includes(now.weekday)) && stored.customLast?.[c.id] !== now.date && due(c.time, now.minutes));
-      if (!daily && !customDue.length) continue;
-      // Marked as sent first, so a slow push never goes out twice from overlapping runs.
-      const customLast = { ...stored.customLast, ...Object.fromEntries(customDue.map((c) => [c.id, now.date])) };
-      await env.TOKENS.put(k.name, JSON.stringify({ ...stored, customLast } satisfies Stored), { metadata: { ...meta, ...(daily ? { last: now.date } : {}) } });
-      if (daily) await dailyFor(env, k.name, k.name.split(":")[1]!, now.date).catch(() => undefined);
-      for (const c of customDue) await push(env, k.name, { title: c.title, body: c.body, tag: `forma-lembrete-${c.id}`, url: c.url ?? "/" }, 3600).catch(() => undefined);
-    }
+    for (const k of page.keys) keys.push({ name: k.name, metadata: k.metadata });
     cursor = page.list_complete ? undefined : page.cursor;
   } while (cursor);
+  return keys;
+}
+
+export async function runDaily(env: NotifyEnv, keys?: PushKey[]) {
+  for (const k of keys ?? (await listPushKeys(env))) {
+    const meta = k.metadata;
+    if (!meta) continue;
+    const now = localNow(meta.tz);
+    const daily = meta.daily && meta.last !== now.date && due(meta.time, now.minutes);
+    if (!daily && !meta.custom) continue;
+    const stored = await env.TOKENS.get<Stored>(k.name, "json");
+    if (stored === null) continue;
+    const customDue = (stored.custom ?? []).filter((c) => c.on && (c.monthDay ? Number(now.date.slice(8)) === c.monthDay : c.days.includes(now.weekday)) && stored.customLast?.[c.id] !== now.date && due(c.time, now.minutes));
+    if (!daily && !customDue.length) continue;
+    // Marked as sent first, so a slow push never goes out twice from overlapping runs.
+    const customLast = { ...stored.customLast, ...Object.fromEntries(customDue.map((c) => [c.id, now.date])) };
+    await env.TOKENS.put(k.name, JSON.stringify({ ...stored, customLast } satisfies Stored), { metadata: { ...meta, ...(daily ? { last: now.date } : {}) } });
+    if (daily) await dailyFor(env, k.name, k.name.split(":")[1]!, now.date).catch(() => undefined);
+    for (const c of customDue) await push(env, k.name, { title: c.title, body: c.body, tag: `forma-lembrete-${c.id}`, url: c.url ?? "/" }, 3600).catch(() => undefined);
+  }
 }
 
 function cleanSmart(value: unknown): Smart | null {

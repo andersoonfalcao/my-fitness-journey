@@ -2,7 +2,7 @@
 // copies all of the person's documents, read with their own sign-in, into KV as one gzipped JSON in the same shape as
 // "Baixar meus dados" ({ app, exportedAt, data }). Copies are kept 13 weeks (KV expires them by itself).
 // The documents' JSON is copied as text, never parsed here: the free Workers plan allows little CPU per run.
-import { userIdToken, userRefreshToken, type NotifyEnv } from "./notify";
+import { listPushKeys, userIdToken, userRefreshToken, type NotifyEnv, type PushKey } from "./notify";
 
 const KEEP_S = 13 * 7 * 86400;
 const TZ = "America/Fortaleza";
@@ -52,25 +52,28 @@ export async function backupUser(env: NotifyEnv, uid: string, date = local(TZ).d
   return meta;
 }
 
-/** People with a sign-in kept on the server (Strava link or notifications). */
-async function accounts(env: NotifyEnv) {
+/** People with a sign-in kept on the server (Strava link or notifications). `pushKeys`: the cron's own list of "push:". */
+async function accounts(env: NotifyEnv, pushKeys?: PushKey[]) {
   const uids = new Set<string>();
-  for (const prefix of ["srt:", "push:"]) {
-    let cursor: string | undefined;
-    do {
-      const page: KVNamespaceListResult<unknown> = await env.TOKENS.list({ prefix, cursor });
-      for (const k of page.keys) uids.add(k.name.split(":")[1]!);
-      cursor = page.list_complete ? undefined : page.cursor;
-    } while (cursor);
-  }
+  for (const k of pushKeys ?? (await listPushKeys(env))) uids.add(k.name.split(":")[1]!);
+  let cursor: string | undefined;
+  do {
+    const page: KVNamespaceListResult<unknown> = await env.TOKENS.list({ prefix: "srt:", cursor });
+    for (const k of page.keys) uids.add(k.name.split(":")[1]!);
+    cursor = page.list_complete ? undefined : page.cursor;
+  } while (cursor);
   return [...uids];
 }
 
-/** Cron: on Sunday from 03:00, each account not yet copied today gets its weekly copy. */
-export async function runBackups(env: NotifyEnv) {
+/** Cron: on Sunday from 03:00, each account not yet copied today gets its weekly copy. A day marker makes every later
+ * run that Sunday a single KV read instead of a list (lists are capped at 1,000 a day on the free plan). */
+export async function runBackups(env: NotifyEnv, pushKeys?: PushKey[]) {
   const now = local(TZ);
   if (!now.sunday || now.hour < 3) return;
-  for (const uid of await accounts(env)) {
+  const doneKey = `bkp:run:${now.date}`;
+  if (await env.TOKENS.get(doneKey)) return;
+  await env.TOKENS.put(doneKey, "1", { expirationTtl: 3 * 86400 });
+  for (const uid of await accounts(env, pushKeys)) {
     if ((await env.TOKENS.get(`bkp:last:${uid}`)) === now.date) continue;
     // Marked first, so overlapping cron runs don't copy twice; a failure is retried next Sunday.
     await env.TOKENS.put(`bkp:last:${uid}`, now.date);

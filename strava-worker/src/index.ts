@@ -3,7 +3,7 @@
 // must carry that user's Firebase ID token. The Strava client secret is a Worker secret.
 import { accountRoute } from "./account";
 import { createRemoteJWKSet, jwtVerify } from "jose";
-import { pushRoute, runDaily, type NotifyEnv } from "./notify";
+import { listPushKeys, pushRoute, runDaily, type NotifyEnv } from "./notify";
 import { healthKeyRoute, ingestHealth } from "./health";
 import { backupRoute, runBackups } from "./backup";
 import { runSmart } from "./smart";
@@ -262,9 +262,11 @@ export default {
   },
 
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext) {
-    ctx.waitUntil(runDaily(env));
-    ctx.waitUntil(runSmart(env).catch((e) => console.log(`smart: ${e}`)));
-    ctx.waitUntil(runBackups(env).catch((e) => console.log(`backup: ${e}`)));
+    // One KV list of the devices per run, shared: 288 runs a day must stay under the free plan's 1,000 lists.
+    const keys = listPushKeys(env);
+    ctx.waitUntil(keys.then((k) => runDaily(env, k)).catch((e) => console.log(`daily: ${e}`)));
+    ctx.waitUntil(keys.then((k) => runSmart(env, k)).catch((e) => console.log(`smart: ${e}`)));
+    ctx.waitUntil(keys.then((k) => runBackups(env, k)).catch((e) => console.log(`backup: ${e}`)));
     ctx.waitUntil(ensureWebhook(env).catch((e) => console.log(`webhook strava: ${e}`)));
   },
 };
