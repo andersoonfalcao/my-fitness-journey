@@ -52,7 +52,7 @@ function useProgress(now: NowPlaying | null | undefined) {
 }
 
 /**
- * Mini player in the workout bar (and in focus mode's top bar): cover, song, previous/play/next.
+ * Mini player in the workout bar (and in focus mode, under the clock): cover, song, previous/play/next.
  * Tapping the song opens the picker with the person's playlists and a search. Hidden until Spotify is connected.
  */
 export function SpotifyBar({ className = "" }: { className?: string }) {

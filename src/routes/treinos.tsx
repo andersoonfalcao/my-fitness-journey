@@ -1980,6 +1980,8 @@ function FocusExercise({ ex, index, count, segments, startedAt, pausedMs, setsDo
           <span className="shrink-0 text-sm font-bold tabular-nums">{index + 1}/{count}</span>
         </div>
       </div>
+      {/* Music sits right under the workout clock, above the photo (2026-12-15), so it is reachable without hunting the bottom. */}
+      <SpotifyBar className="mx-4 mb-2 shrink-0 sm:mx-auto sm:w-full sm:max-w-lg" />
       <div className="relative mx-auto min-h-28 w-full max-w-lg flex-1">
         <ExerciseMedia exercise={ex} fill onOpen={onDetails} className="absolute inset-0 h-full w-full sm:rounded-2xl" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 pb-2 pr-16 pt-10 text-white sm:rounded-b-2xl">
@@ -2084,7 +2086,6 @@ function FocusExercise({ ex, index, count, segments, startedAt, pausedMs, setsDo
           {onLater && <button type="button" onClick={onLater} className={link}><SkipForward className="h-3.5 w-3.5" />Ocupado</button>}
           <button type="button" onClick={onDetails} className={link}><Info className="h-3.5 w-3.5" />Como fazer</button>
         </div>
-        <SpotifyBar />
       </div>
     </article>
   );
