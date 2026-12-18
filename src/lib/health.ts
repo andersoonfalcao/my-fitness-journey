@@ -145,8 +145,11 @@ export const revokeHealthKey = () => call<{ ok: boolean }>("/health/revoke", {})
 
 /** Android phone (the Poco X8 Pro Max): Health Connect data comes through the HC Webhook app. */
 export const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
-/** HC Webhook (Health Connect to Webhook) on Google Play: reads Health Connect and posts to HEALTH_INGEST_URL. */
-export const HC_WEBHOOK_PLAY = "https://play.google.com/store/apps/details?id=com.hcwebhook.app";
+/**
+ * HC Webhook (Health Connect to Webhook) reads Health Connect and posts to HEALTH_INGEST_URL. It is paid on Google
+ * Play, but the same app (open source, AGPL) is free as a signed APK on its GitHub releases.
+ */
+export const HC_WEBHOOK_RELEASES = "https://github.com/mcnaveen/health-connect-webhook/releases/latest";
 
 /** Name of the iPhone Shortcut, as in the steps of Configurações → Saúde do celular. */
 export const HEALTH_SHORTCUT = "forma Saúde";

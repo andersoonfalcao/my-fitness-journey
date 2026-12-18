@@ -3,7 +3,7 @@ import { Check, Copy, HeartPulse, KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { today, useLocal } from "@/lib/store";
-import { createHealthKey, DEFAULT_STEPS_GOAL, HC_WEBHOOK_PLAY, HEALTH_INGEST_URL, healthStatus, isIos, revokeHealthKey, STEPS_GOAL_KEY, useLastHealthSend } from "@/lib/health";
+import { createHealthKey, DEFAULT_STEPS_GOAL, HC_WEBHOOK_RELEASES, HEALTH_INGEST_URL, healthStatus, isIos, revokeHealthKey, STEPS_GOAL_KEY, useLastHealthSend } from "@/lib/health";
 
 type Phone = "android" | "iphone";
 
@@ -185,7 +185,7 @@ function AndroidSetup({ last }: { last: number }) {
         <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Como ligar no Android (5 minutos)</summary>
         <ol className="mt-3 list-decimal space-y-3 pl-5 leading-snug">
           <li><b>Mi Fitness → Health Connect.</b> No <b>Mi Fitness</b>, abra <b>Perfil</b> → engrenagem → <b>Health Connect</b> e permita tudo (passos, distância, calorias, sono, batimentos). A cada sincronização da Mi Band os dados vão para o Health Connect.</li>
-          <li><b>Instale o HC Webhook.</b> <a href={HC_WEBHOOK_PLAY} target="_blank" rel="noreferrer" className="font-semibold text-info-text underline underline-offset-4">Abrir na Play Store</a> (grátis, “Health Connect to Webhook”).</li>
+          <li><b>Instale o HC Webhook de graça.</b> Na Play Store ele é pago, mas o mesmo app sai de graça no site do autor: <a href={HC_WEBHOOK_RELEASES} target="_blank" rel="noreferrer" className="font-semibold text-info-text underline underline-offset-4">abrir a página de versões</a>, toque no arquivo <b>.apk</b> em <b>Assets</b>, abra o download e permita que o Chrome instale apps (<b>Instalar apps desconhecidos</b>). Para receber as atualizações sozinho, use o app grátis <b>Obtainium</b> com o endereço github.com/mcnaveen/health-connect-webhook.</li>
           <li><b>Tipos de dados.</b> Ligue <b>Passos</b>, <b>Distância</b>, <b>Calorias ativas</b>, <b>Sono</b>, <b>Frequência cardíaca</b>, <b>FC em repouso</b>, <b>Variabilidade da FC</b> e <b>VO2 máx</b>, e conceda as permissões quando o Health Connect pedir. Deixe a resolução como vem: passos, distância e calorias em <b>Diário</b>.</li>
           <li><b>Webhook.</b> Em <b>URLs de webhook</b>, adicione o <b>Endereço</b> acima. Em <b>Editar cabeçalhos</b>, nome <b>Authorization</b> e valor = o <b>Valor do cabeçalho</b> copiado acima (já começa com <b>Bearer</b>; cada chave nova invalida a anterior). Formato <b>JSON</b>.</li>
           <li><b>Horário.</b> Em <b>Quando sincronizar</b>, escolha <b>Agendado</b> com <b>07:00</b> e <b>22:00</b>. Nas configurações do app, carimbo de data em <b>Hora local</b>.</li>
