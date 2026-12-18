@@ -1,0 +1,93 @@
+import { describe, expect, test } from "bun:test";
+import { healthConnectDays, healthConnectSummary, isHealthConnectPayload, mergeHealthDay, payloadZone } from "../strava-worker/src/health-connect";
+
+const TZ = "America/Fortaleza"; // UTC−3
+
+// A payload as HC Webhook sends it with "Local time" timestamps (docs/webhook.md).
+const payload = {
+  timestamp: "2026-12-18T07:00:05.000-03:00",
+  app_version: "1.9.30",
+  timezone: TZ,
+  steps: [
+    // Oldest day of the 48-hour window: starts at 07:00, so it is partial.
+    { count: 6000, start_time: "2026-12-16T07:00:00-03:00", end_time: "2026-12-17T00:00:00-03:00" },
+    { count: 9432, start_time: "2026-12-17T00:00:00-03:00", end_time: "2026-12-18T00:00:00-03:00" },
+    { count: 120, start_time: "2026-12-18T00:00:00-03:00", end_time: "2026-12-18T07:00:00-03:00" },
+  ],
+  distance: [{ meters: 6800.4, start_time: "2026-12-17T00:00:00-03:00", end_time: "2026-12-18T00:00:00-03:00" }],
+  active_calories: [{ calories: 410.6, start_time: "2026-12-17T00:00:00-03:00", end_time: "2026-12-18T00:00:00-03:00" }],
+  sleep: [
+    {
+      session_end_time: "2026-12-18T06:10:00-03:00",
+      duration_seconds: 25800,
+      stages: [
+        { stage: "4", start_time: "2026-12-17T23:00:00-03:00", end_time: "2026-12-18T01:00:00-03:00", duration_seconds: 7200 },
+        { stage: "1", start_time: "2026-12-18T01:00:00-03:00", end_time: "2026-12-18T01:20:00-03:00", duration_seconds: 1200 },
+        { stage: "5", start_time: "2026-12-18T01:20:00-03:00", end_time: "2026-12-18T03:00:00-03:00", duration_seconds: 6000 },
+        { stage: "6", start_time: "2026-12-18T03:00:00-03:00", end_time: "2026-12-18T06:10:00-03:00", duration_seconds: 11400 },
+      ],
+      metadata: { data_origin: "com.mi.health" },
+    },
+    // Another app recorded the same night: Mi Fitness wins.
+    { session_end_time: "2026-12-18T06:30:00-03:00", duration_seconds: 30000, stages: [], metadata: { data_origin: "com.google.android.apps.fitness" } },
+  ],
+  heart_rate: Array.from({ length: 60 }, (_, i) => ({ time: `2026-12-18T0${Math.floor(i / 10)}:${String((i % 10) * 5).padStart(2, "0")}:00-03:00`, avg: 50 + (i % 20), min: 48, max: 80, bpm: 50 + (i % 20) })),
+  heart_rate_variability: [
+    { time: "2026-12-17T23:30:00-03:00", rmssd_millis: 40 },
+    { time: "2026-12-18T03:30:00-03:00", rmssd_millis: 50 },
+    { time: "2026-12-17T15:00:00-03:00", rmssd_millis: 99 }, // afternoon: not part of a night
+  ],
+};
+
+describe("Health Connect payload", () => {
+  test("is told apart from the iPhone Shortcut", () => {
+    expect(isHealthConnectPayload(payload)).toBe(true);
+    expect(isHealthConnectPayload({ steps: "8432", sleepValues: [] })).toBe(false);
+  });
+
+  test("uses the phone's zone, not UTC", () => {
+    expect(payloadZone(payload, "America/Sao_Paulo")).toBe(TZ);
+    expect(payloadZone({ timezone: "UTC" }, TZ)).toBe(TZ);
+    expect(payloadZone({ timezone: "Mars/Base" }, TZ)).toBe(TZ);
+  });
+
+  test("reads each day", () => {
+    const days = healthConnectDays(payload, TZ);
+    expect(days.get("2026-12-16")).toEqual({ steps: 6000, partial: ["steps"] });
+    expect(days.get("2026-12-17")).toMatchObject({ steps: 9432, distanceM: 6800, activeKcal: 411 });
+    expect(days.get("2026-12-17")?.partial).toBeUndefined();
+    const today = days.get("2026-12-18")!;
+    // 2h + 1h40 + 3h10 asleep (the 20 min awake left out), from Mi Fitness only.
+    expect(today.sleepMin).toBe(410);
+    expect(today.sleepStart).toBe("2026-12-18T02:00:00.000Z");
+    expect(today.sleepEnd).toBe("2026-12-18T09:10:00.000Z");
+    expect(today.steps).toBe(120);
+    expect(today.restingHr).toBe(51); // lowest tenth of 60 readings: 50, 50, 50, 51, 51, 51
+    expect(today).toMatchObject({ hrv: 45, hrvKind: "rmssd" });
+  });
+
+  test("written resting heart rate wins over the readings", () => {
+    const days = healthConnectDays({ ...payload, resting_heart_rate: [{ bpm: 58, time: "2026-12-18T06:00:00-03:00" }] }, TZ);
+    expect(days.get("2026-12-18")?.restingHr).toBe(58);
+  });
+
+  test("merges with what was saved", () => {
+    const now = Date.parse("2026-12-18T10:00:00Z");
+    // A partial total never lowers the saved one; a full-day total replaces it.
+    expect(mergeHealthDay({ steps: 8000, at: 1 }, { steps: 6000, partial: ["steps"] }, now).steps).toBe(8000);
+    expect(mergeHealthDay({ steps: 8000, at: 1 }, { steps: 7000 }, now).steps).toBe(7000);
+    // Steps alone: the band's stride stands in for the distance; a measured one replaces it.
+    expect(mergeHealthDay(undefined, { steps: 10000 }, now)).toMatchObject({ distanceM: 5660, distanceEst: true });
+    expect(mergeHealthDay({ steps: 10000, distanceM: 5660, distanceEst: true, at: 1 }, { distanceM: 7000 }, now)).toMatchObject({ distanceM: 7000, distanceEst: false });
+    // A sleep typed in the app stays.
+    expect(mergeHealthDay({ sleepMin: 400, sleepManual: true, at: 0 }, { sleepMin: 300 }, now).sleepMin).toBe(400);
+    // Resting rate worked out again the same day keeps the lower one.
+    expect(mergeHealthDay({ restingHr: 55, at: now - 3600_000 }, { restingHr: 61 }, now).restingHr).toBe(55);
+  });
+
+  test("answers one line per day", () => {
+    const text = healthConnectSummary(healthConnectDays(payload, TZ));
+    expect(text).toContain("forma recebeu 18/12: sono 6h50");
+    expect(text).toContain("9.432 passos");
+  });
+});

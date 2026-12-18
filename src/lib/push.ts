@@ -163,7 +163,7 @@ export function usePushState() {
 let context: PushContext = {};
 
 export async function enablePush(settings: Settings) {
-  if (!pushSupported()) throw new Error("Este navegador não recebe notificações. No iPhone, adicione o app à tela de início primeiro.");
+  if (!pushSupported()) throw new Error("Este navegador não recebe notificações. No Android, abra o forma pelo Chrome e instale na tela inicial; no iPhone, adicione o app à tela de início primeiro.");
   const permission = await Notification.requestPermission();
   if (permission !== "granted") {
     changed();

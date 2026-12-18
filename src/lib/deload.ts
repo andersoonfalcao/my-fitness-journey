@@ -73,7 +73,9 @@ export function deloadReasons(input: {
   const short = nights.filter((n) => n < POOR_NIGHT_MIN).length;
   if (short >= 4) weak.push(`Sono abaixo de 6h30 em ${short} das últimas ${nights.length} noites`);
 
-  const hrv = (from: number, days: number) => Array.from({ length: days }, (_, i) => health[addDays(today, -(from + i))]?.hrv).filter((n): n is number => n !== undefined);
+  // Only readings on the same scale as the latest (SDNN from the iPhone, RMSSD from Android's Health Connect).
+  const kind = Array.from({ length: 17 }, (_, i) => health[addDays(today, -i)]).find((d) => d?.hrv !== undefined)?.hrvKind;
+  const hrv = (from: number, days: number) => Array.from({ length: days }, (_, i) => health[addDays(today, -(from + i))]).filter((d) => d?.hrv !== undefined && d.hrvKind === kind).map((d) => d!.hrv!);
   const recent = hrv(0, 3), normal = hrv(3, 14);
   if (recent.length >= 2 && normal.length >= 5) {
     const avg = (xs: number[]) => xs.reduce((s, n) => s + n, 0) / xs.length;

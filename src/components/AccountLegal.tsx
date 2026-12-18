@@ -26,7 +26,7 @@ export function LegalText() {
       <ul className="mt-1 list-disc space-y-1 pl-5">
         <li><b>Conta:</b> o seu e-mail e o login (Google ou senha).</li>
         <li><b>Os seus registros:</b> perfil (idade, altura, peso, meta), treinos e cargas, cardio, corridas, comida, água, suplementos, jejum, peso, medidas, bioimpedância, fotos de progresso e a conversa com o coach.</li>
-        <li><b>Saúde (opcional):</b> se você ligar o atalho do iPhone, o app recebe passos, sono, batimento em repouso, HRV, energia ativa e VO2 máx.</li>
+        <li><b>Saúde (opcional):</b> se você ligar o envio do celular (HC Webhook no Android ou o atalho do iPhone), o app recebe passos, sono, batimento em repouso, HRV, energia ativa e VO2 máx.</li>
         <li><b>Conexões (opcionais):</b> com o Strava, as suas atividades; com o Spotify, só o que está tocando e as suas playlists, para controlar a música.</li>
       </ul>
       <h3 className={h}>Onde fica e por quanto tempo</h3>

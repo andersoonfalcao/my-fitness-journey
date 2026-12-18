@@ -3,10 +3,17 @@ import { Check, Copy, HeartPulse, KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { today, useLocal } from "@/lib/store";
-import { createHealthKey, DEFAULT_STEPS_GOAL, HEALTH_INGEST_URL, healthStatus, revokeHealthKey, STEPS_GOAL_KEY, useLastHealthSend } from "@/lib/health";
+import { createHealthKey, DEFAULT_STEPS_GOAL, HC_WEBHOOK_PLAY, HEALTH_INGEST_URL, healthStatus, isIos, revokeHealthKey, STEPS_GOAL_KEY, useLastHealthSend } from "@/lib/health";
 
-/** Configurações: the personal key and the steps of the iPhone Shortcut that brings Health (Mi Band) data. */
+type Phone = "android" | "iphone";
+
+/**
+ * Configurações: the personal key and how to send the Mi Band's data. Android (Health Connect through the HC Webhook
+ * app) is the default; an iPhone opens on the Shortcut steps. Both use the same key and address.
+ */
 export function HealthPanel() {
+  const [phone, setPhone] = useState<Phone>("android");
+  useEffect(() => { if (isIos()) setPhone("iphone"); }, []);
   const [status, setStatus] = useState<{ hasKey: boolean } | null>(null);
   const [key, setKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -20,7 +27,7 @@ export function HealthPanel() {
   }, []);
 
   const make = async () => {
-    if (status?.hasKey && !confirm("Gerar uma chave nova? A atual para de funcionar e o atalho precisa receber a nova.")) return;
+    if (status?.hasKey && !confirm("Gerar uma chave nova? A atual para de funcionar e o HC Webhook (ou o atalho do iPhone) precisa receber a nova.")) return;
     setBusy(true);
     try {
       setKey((await createHealthKey()).key);
@@ -33,7 +40,7 @@ export function HealthPanel() {
   };
 
   const revoke = async () => {
-    if (!confirm("Desligar a chave? O atalho para de enviar até você gerar outra. Os dados já recebidos continuam.")) return;
+    if (!confirm("Desligar a chave? O celular para de enviar até você gerar outra. Os dados já recebidos continuam.")) return;
     setBusy(true);
     try {
       await revokeHealthKey();
@@ -53,13 +60,13 @@ export function HealthPanel() {
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent"><HeartPulse className="h-5 w-5" /></span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-xl font-bold">Saúde do iPhone</h2>
+            <h2 className="text-xl font-bold">Saúde do celular</h2>
             <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${status?.hasKey ? "bg-success/15 text-success-text" : "bg-muted text-muted-foreground"}`}>
               {status === null ? "…" : status.hasKey ? "Ligada" : "Desligada"}
             </span>
           </div>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Sono, passos, energia ativa, batimento em repouso, HRV e VO2 máx da sua Mi Band, pelo app Saúde. Um atalho do iPhone envia os dados ao forma.
+            Sono, passos, distância, energia ativa e batimento em repouso da sua Mi Band. No Android, o Mi Fitness grava no Health Connect e o app HC Webhook envia ao forma.
           </p>
           {last > 0 && <p className="mt-1 text-xs font-semibold">Último envio: {new Date(last).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>}
         </div>
@@ -67,9 +74,9 @@ export function HealthPanel() {
 
       {key ? (
         <div className="space-y-2 rounded-2xl border border-brand-line bg-brand-soft p-4">
-          <p className="text-sm font-semibold">Sua chave (aparece só agora; copie para o atalho):</p>
+          <p className="text-sm font-semibold">Sua chave (aparece só agora; copie para o {phone === "android" ? "HC Webhook" : "atalho"}):</p>
+          <CopyField label="Endereço (URL do webhook)" value={HEALTH_INGEST_URL} />
           <CopyField label="Valor do cabeçalho Authorization (já com Bearer)" value={`Bearer ${key}`} />
-          <CopyField label="Endereço" value={HEALTH_INGEST_URL} />
         </div>
       ) : (
         <Button type="button" disabled={busy || status === null} onClick={() => void make()} className="min-h-11 w-full rounded-full bg-accent text-accent-foreground hover:bg-accent/90">
@@ -88,6 +95,28 @@ export function HealthPanel() {
           className="w-28 rounded-xl border border-input bg-card px-3 py-2 text-center tabular-nums" />
       </label>
 
+      <div role="radiogroup" aria-label="Seu celular" className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1 text-sm font-semibold">
+        {([["android", "Android"], ["iphone", "iPhone"]] as const).map(([id, label]) => (
+          <button key={id} type="button" role="radio" aria-checked={phone === id} onClick={() => setPhone(id)}
+            className={`min-h-11 rounded-full ${phone === id ? "bg-card shadow-sm" : "text-muted-foreground"}`}>{label}</button>
+        ))}
+      </div>
+
+      {phone === "android" ? <AndroidSetup last={last} /> : <IphoneSetup last={last} />}
+
+      {status?.hasKey && !key && (
+        <button type="button" onClick={() => void revoke()} disabled={busy} className="text-sm font-semibold text-muted-foreground underline-offset-4 hover:underline">
+          Desligar a chave
+        </button>
+      )}
+    </section>
+  );
+}
+
+/** The iPhone Shortcut (Health app), as it was before the move to Android. */
+function IphoneSetup({ last }: { last: number }) {
+  return (
+    <>
       <AutoSend last={last} />
 
       <details className="rounded-2xl bg-muted/60 px-4 py-3 text-sm">
@@ -125,13 +154,57 @@ export function HealthPanel() {
           <li>A mensagem que o atalho mostra no fim traz uma linha “sono: …” com o total, a fonte usada e o horário (por exemplo “sono: 6h05 dormindo (Mi Fitness · 23:47–06:12 · 9 fases)”), ou o motivo de o sono não ter entrado.</li>
         </ol>
       </details>
+    </>
+  );
+}
 
-      {status?.hasKey && !key && (
-        <button type="button" onClick={() => void revoke()} disabled={busy} className="text-sm font-semibold text-muted-foreground underline-offset-4 hover:underline">
-          Desligar a chave
-        </button>
-      )}
-    </section>
+/**
+ * Android (HyperOS on the Poco X8 Pro Max): Mi Fitness → Health Connect → HC Webhook → the Worker. HC Webhook syncs
+ * at fixed times by itself (AlarmManager), so the automation lives there; HyperOS must be told not to stop it.
+ */
+function AndroidSetup({ last }: { last: number }) {
+  const hours = last ? (Date.now() - last) / 3_600_000 : null;
+  const ok = hours !== null && hours < 16;
+  return (
+    <>
+      <div className={`space-y-3 rounded-2xl px-4 py-3 text-sm ${ok ? "border border-brand-line bg-brand-soft" : "bg-muted/60"}`}>
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <p className="font-semibold">Envio automático</p>
+            <p className="text-xs text-muted-foreground">O HC Webhook envia sozinho nos horários agendados, sem abrir o forma.</p>
+          </div>
+          <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${ok ? "bg-reward text-on-reward" : "bg-surface-3"}`}>{ok ? "Em dia" : hours === null ? "Nunca enviou" : "Atrasado"}</span>
+        </div>
+        <dl className="grid grid-cols-2 gap-2">
+          <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">07:00</dt><dd className="font-semibold">sono da noite</dd></div>
+          <div className="rounded-xl bg-card px-3 py-2"><dt className="text-xs text-muted-foreground">22:00</dt><dd className="font-semibold">passos do dia</dd></div>
+        </dl>
+      </div>
+
+      <details className="rounded-2xl bg-muted/60 px-4 py-3 text-sm" open={!last}>
+        <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Como ligar no Android (5 minutos)</summary>
+        <ol className="mt-3 list-decimal space-y-3 pl-5 leading-snug">
+          <li><b>Mi Fitness → Health Connect.</b> No <b>Mi Fitness</b>, abra <b>Perfil</b> → engrenagem → <b>Health Connect</b> e permita tudo (passos, distância, calorias, sono, batimentos). A cada sincronização da Mi Band os dados vão para o Health Connect.</li>
+          <li><b>Instale o HC Webhook.</b> <a href={HC_WEBHOOK_PLAY} target="_blank" rel="noreferrer" className="font-semibold text-info-text underline underline-offset-4">Abrir na Play Store</a> (grátis, “Health Connect to Webhook”).</li>
+          <li><b>Tipos de dados.</b> Ligue <b>Passos</b>, <b>Distância</b>, <b>Calorias ativas</b>, <b>Sono</b>, <b>Frequência cardíaca</b>, <b>FC em repouso</b>, <b>Variabilidade da FC</b> e <b>VO2 máx</b>, e conceda as permissões quando o Health Connect pedir. Deixe a resolução como vem: passos, distância e calorias em <b>Diário</b>.</li>
+          <li><b>Webhook.</b> Em <b>URLs de webhook</b>, adicione o <b>Endereço</b> acima. Em <b>Editar cabeçalhos</b>, nome <b>Authorization</b> e valor = o <b>Valor do cabeçalho</b> copiado acima (já começa com <b>Bearer</b>; cada chave nova invalida a anterior). Formato <b>JSON</b>.</li>
+          <li><b>Horário.</b> Em <b>Quando sincronizar</b>, escolha <b>Agendado</b> com <b>07:00</b> e <b>22:00</b>. Nas configurações do app, carimbo de data em <b>Hora local</b>.</li>
+          <li><b>Teste.</b> Toque em <b>Sincronizar agora</b>. No registro do webhook deve aparecer 200 e “forma recebeu” com a data, o sono e os passos.</li>
+          <li><b>Na hora que quiser.</b> Segure a tela inicial → <b>Widgets</b> → <b>HC Webhook</b>, ou adicione o bloco do <b>HC Webhook</b> nos atalhos rápidos (deslize a barra de cima). Um toque envia na hora.</li>
+        </ol>
+      </details>
+
+      <details className="rounded-2xl bg-muted/60 px-4 py-3 text-sm">
+        <summary className="flex min-h-11 cursor-pointer items-center font-semibold">O HyperOS para o envio?</summary>
+        <p className="mt-2 text-xs text-muted-foreground">O HyperOS fecha apps em segundo plano para poupar bateria. Faça isto para o <b>HC Webhook</b> e para o <b>Mi Fitness</b>:</p>
+        <ol className="mt-2 list-decimal space-y-2 pl-5 leading-snug">
+          <li>Segure o ícone → <b>Informações do app</b> → <b>Economia de bateria</b> → <b>Sem restrições</b>.</li>
+          <li>Na mesma tela, ligue <b>Início automático</b>.</li>
+          <li>Em <b>Apps recentes</b>, puxe o card do app para baixo para travar (cadeado) e ele não ser fechado ao limpar.</li>
+          <li>O sono só chega depois que a Mi Band sincroniza com o Mi Fitness: abra o Mi Fitness pela manhã se o sono atrasar, e depois toque no widget do HC Webhook.</li>
+        </ol>
+      </details>
+    </>
   );
 }
 

@@ -7,6 +7,7 @@ import { db } from "@/lib/firebase";
 import { today } from "@/lib/store";
 import { useCloseCalendar } from "@/components/AppShell";
 import { HealthPanel } from "@/components/HealthPanel";
+import { InstallCard } from "@/components/InstallCard";
 import { BackupPanel } from "@/components/BackupPanel";
 import { DeleteAccount, LegalLink } from "@/components/AccountLegal";
 import { AiShield, ErrorsPanel } from "@/components/AppHealthPanel";
@@ -17,6 +18,7 @@ import { StravaCard } from "@/components/StravaCard";
 import { SpotifyCard } from "@/components/SpotifyCard";
 import { logout, useAuth } from "@/lib/auth";
 import { updateApp, useAppVersion } from "@/lib/offline";
+import { isIos } from "@/lib/health";
 
 export const Route = createFileRoute("/configuracoes")({
   head: () => ({
@@ -110,6 +112,8 @@ function ConfiguracoesPage() {
           <X className="h-6 w-6" />
         </button>
       </div>
+
+      <InstallCard />
 
       <div className="flex justify-end">
         <button type="button" onClick={() => update(allOpen ? new Set() : new Set(GROUPS.map((g) => g.id)))}
@@ -234,8 +238,8 @@ function ExportData() {
       });
       const text = JSON.stringify({ app: "forma", exportedAt: new Date().toISOString(), email: user.email, data }, null, 1);
       const file = new File([text], `forma-dados-${today()}.json`, { type: "application/json" });
-      // The iPhone's home-screen app has no downloads: the share sheet saves to Arquivos.
-      if (navigator.canShare?.({ files: [file] })) {
+      // The iPhone's home-screen app has no downloads: the share sheet saves to Arquivos. Android downloads to Downloads.
+      if (isIos() && navigator.canShare?.({ files: [file] })) {
         await navigator.share({ files: [file], title: "Meus dados do forma" });
       } else {
         const url = URL.createObjectURL(file);

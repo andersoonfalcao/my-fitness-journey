@@ -19,6 +19,7 @@ import { AuthGate } from "@/components/AuthGate";
 import { AuthProvider } from "@/lib/auth";
 import { registerServiceWorker } from "@/lib/offline";
 import { lockZoom } from "@/lib/viewport";
+import { captureInstallPrompt } from "@/lib/install";
 import { Toaster } from "@/components/ui/sonner";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 
@@ -139,6 +140,7 @@ function RootComponent() {
   useEffect(registerServiceWorker, []);
   useEffect(installErrorReporting, []);
   useEffect(lockZoom, []);
+  useEffect(captureInstallPrompt, []);
 
   return (
     <QueryClientProvider client={queryClient}>
