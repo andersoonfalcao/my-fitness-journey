@@ -31,7 +31,17 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-/** Sends the user to Strava to authorize read access; Strava returns to /strava with a code. */
+/**
+ * Strava has no "choose account" option on its authorization page: it always uses the account signed in on
+ * strava.com in this browser. To connect another one, the user signs out there and in with the right account first.
+ */
+export const STRAVA_LOGOUT_URL = "https://www.strava.com/logout";
+export const STRAVA_LOGIN_URL = "https://www.strava.com/login";
+
+/**
+ * Sends the user to Strava to authorize read access; Strava returns to /strava with a code. "force" always shows
+ * the authorization page (with the account's name), even for an account that already authorized the app.
+ */
 export function startStravaConnect() {
   const state = Math.random().toString(36).slice(2);
   sessionStorage.setItem("forma.strava.state", state);
@@ -39,7 +49,7 @@ export function startStravaConnect() {
     client_id: STRAVA_CLIENT_ID,
     redirect_uri: `${window.location.origin}/strava`,
     response_type: "code",
-    approval_prompt: "auto",
+    approval_prompt: "force",
     scope: "activity:read_all",
     state,
   });

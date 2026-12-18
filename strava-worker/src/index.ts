@@ -157,6 +157,9 @@ export default {
         if (!code) return json({ error: "código ausente" }, 400, headers);
         const t = await stravaToken(env, { grant_type: "authorization_code", code });
         const athlete = { id: t.athlete?.id ?? 0, name: [t.athlete?.firstname, t.athlete?.lastname].filter(Boolean).join(" ") };
+        // Switching to another Strava account: the old one stops sending its activities to this user.
+        const previous = await env.TOKENS.get<Stored>(uid, "json");
+        if (previous?.athlete.id && previous.athlete.id !== athlete.id) await unlinkAthlete(env, uid, previous.athlete.id);
         await env.TOKENS.put(uid, JSON.stringify({ access_token: t.access_token, refresh_token: t.refresh_token, expires_at: t.expires_at, athlete }));
         await linkAthlete(env, uid, athlete.id, typeof refreshToken === "string" ? refreshToken : null);
         return json({ connected: true, athlete }, 200, headers);
