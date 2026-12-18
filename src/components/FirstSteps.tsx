@@ -158,14 +158,14 @@ export function FirstSteps() {
       {step === 4 && (
         <section className="space-y-4">
           <h1 className="type-h1">Conecte o que você já usa</h1>
-          <p className="text-sm text-muted-foreground">É opcional. Com o Strava, as corridas e os pedais entram sozinhos. Com o Saúde do iPhone, chegam o sono, os passos e os batimentos para medir a sua recuperação.</p>
+          <p className="text-sm text-muted-foreground">É opcional. Com o Strava, as corridas e os pedais entram sozinhos. Com a Saúde do celular (Health Connect no Android, Saúde no iPhone), chegam o sono, os passos e os batimentos para medir a sua recuperação.</p>
           <button type="button" onClick={() => startStravaConnect()} className="pressable flex min-h-14 w-full items-center gap-3 rounded-2xl surface-card px-4 text-left">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-[var(--brand-strava)] text-white"><Activity className="h-5 w-5" aria-hidden /></span>
             <span className="min-w-0 flex-1"><span className="block font-semibold">Conectar o Strava</span><span className="block text-xs text-muted-foreground">Você volta para cá depois de autorizar</span></span>
           </button>
           <Link to="/configuracoes" hash="conexoes" onClick={() => writeSetup(null)} className="pressable flex min-h-14 w-full items-center gap-3 rounded-2xl surface-card px-4 text-left">
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-soft text-accent"><HeartPulse className="h-5 w-5" aria-hidden /></span>
-            <span className="min-w-0 flex-1"><span className="block font-semibold">Saúde do iPhone</span><span className="block text-xs text-muted-foreground">Um atalho envia os dados todo dia</span></span>
+            <span className="min-w-0 flex-1"><span className="block font-semibold">Saúde do celular</span><span className="block text-xs text-muted-foreground">A Mi Band envia os dados todo dia</span></span>
           </Link>
           <Button size="lg" className="w-full" onClick={() => go(5)}>Continuar</Button>
           <button type="button" onClick={() => go(5)} className="min-h-11 w-full text-sm font-semibold text-muted-foreground">Agora não</button>

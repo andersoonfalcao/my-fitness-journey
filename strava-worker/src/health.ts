@@ -4,11 +4,14 @@
 // their own credentials so Firestore's rules still apply.
 import { b64url } from "./webpush";
 import { readUserDocs, userIdToken, type NotifyEnv } from "./notify";
+import { healthConnectDays, healthConnectSummary, isHealthConnectPayload, mergeHealthDay, payloadZone } from "./health-connect";
 
 export type HealthDay = {
   steps?: number; activeKcal?: number; restingHr?: number; vo2max?: number;
-  /** Last night's heart rate variability (SDNN, ms). */
+  /** Last night's heart rate variability (ms): SDNN from the iPhone, RMSSD from Health Connect (hrvKind). */
   hrv?: number;
+  /** "rmssd" when the HRV came from Health Connect (Android); absent for the iPhone's SDNN. */
+  hrvKind?: "rmssd";
   /** Walking + running distance of the day, in metres. */
   distanceM?: number;
   /** True when distanceM is steps × the band's walking stride rather than a measured distance. */
@@ -325,13 +328,13 @@ const fmt = (n: number, digits = 0) => n.toLocaleString("pt-BR", { maximumFracti
 export async function ingestHealth(request: Request, env: NotifyEnv): Promise<Response> {
   if (request.method !== "POST") return text("Use POST.", 405);
   const header = request.headers.get("Authorization");
-  if (!header?.trim()) return text("O atalho não mandou a chave. Em “Obter Conteúdo do URL”, adicione o cabeçalho Authorization com o valor copiado em Configurações → Saúde do iPhone.", 401);
+  if (!header?.trim()) return text("O envio chegou sem a chave. No atalho do iPhone (Obter Conteúdo do URL) ou no HC Webhook do Android, adicione o cabeçalho Authorization com o valor copiado em Configurações → Saúde do celular.", 401);
   const key = keyFromHeader(header);
   if (!/^[A-Za-z0-9_-]{32}$/.test(key)) {
-    return text(`A chave chegou alterada (${key.length} de 32 caracteres). Gere uma nova em Configurações → Saúde do iPhone, toque em Copiar no “Valor do cabeçalho” e cole inteiro no cabeçalho Authorization do atalho, sem digitar nada.`, 401);
+    return text(`A chave chegou alterada (${key.length} de 32 caracteres). Gere uma nova em Configurações → Saúde do celular, toque em Copiar no “Valor do cabeçalho” e cole inteiro no cabeçalho Authorization do atalho, sem digitar nada.`, 401);
   }
   const record = await env.TOKENS.get<KeyRecord>(`hkey:${await sha(key)}`, "json");
-  if (!record) return text(`Chave não reconhecida (termina em …${key.slice(-4)}). Só a última chave gerada vale: confira se é ela que está no atalho, ou gere uma nova em Configurações → Saúde do iPhone e cole no atalho.`, 401);
+  if (!record) return text(`Chave não reconhecida (termina em …${key.slice(-4)}). Só a última chave gerada vale: confira se é ela que está no atalho, ou gere uma nova em Configurações → Saúde do celular e cole no atalho ou no HC Webhook.`, 401);
   const raw = await request.text();
   if (raw.length > 2_000_000) return text("Dados grandes demais.", 413);
   let body: Record<string, unknown>;
@@ -341,6 +344,7 @@ export async function ingestHealth(request: Request, env: NotifyEnv): Promise<Re
     return text("O atalho não mandou JSON. Confira o passo “Obter conteúdo do URL”: Corpo da requisição = JSON.", 400);
   }
   const tz = typeof body.tz === "string" && body.tz ? body.tz : "America/Fortaleza";
+  if (isHealthConnectPayload(body)) return ingestHealthConnect(env, record, body, payloadZone(body, tz), raw.length);
   const now = Date.now();
   let today: string;
   try {
@@ -390,7 +394,7 @@ export async function ingestHealth(request: Request, env: NotifyEnv): Promise<Re
   try {
     idToken = await userIdToken(env, record.refreshToken);
   } catch {
-    return text("Sua sessão no forma expirou. Abra Configurações → Saúde do iPhone, gere uma nova chave e cole no atalho.", 401);
+    return text("Sua sessão no forma expirou. Abra Configurações → Saúde do celular, gere uma nova chave e cole no atalho.", 401);
   }
   const current = ((await readUserDocs(env, record.uid, record.refreshToken, [docKey], idToken))[docKey] ?? {}) as Record<string, HealthDay>;
   // A later send of the same day replaces what it brings and keeps the rest (e.g. sleep sent in the morning).
@@ -425,4 +429,37 @@ export async function ingestHealth(request: Request, env: NotifyEnv): Promise<Re
   // The sleep gets its own line: the total with source and times to check it, or why it didn't come in.
   const sleepNote = manual?.sleepMin !== undefined ? `\nsono: ${hm(manual.sleepMin)} (registrado no app, mantido)` : sleepRead.note ? `\n${sleepRead.note}` : "";
   return text(parts.length ? `forma recebeu: ${parts.join(" · ")}${from}${sleepNote}` : `forma recebeu o envio, mas sem dados de hoje. Confira as permissões do atalho no app Saúde.${sleepNote}`, 200);
+}
+
+/**
+ * Health Connect (Android, HC Webhook app): the payload may bring several days (a 48-hour window), so each month
+ * document touched is read, merged day by day (mergeHealthDay) and written back. Answers one line per day, which
+ * HC Webhook shows in its log.
+ */
+async function ingestHealthConnect(env: NotifyEnv, record: KeyRecord, body: Record<string, unknown>, tz: string, size: number): Promise<Response> {
+  const now = Date.now();
+  const counts = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, Array.isArray(v) ? v.length : v]));
+  await env.TOKENS.put(`hlast:${record.uid}`, JSON.stringify({ at: new Date(now).toISOString(), source: "health-connect", size, body: counts }), { expirationTtl: 7 * 86400 });
+  const days = healthConnectDays(body, tz);
+  if (!days.size) return text(healthConnectSummary(days), 200);
+  let idToken: string;
+  try {
+    idToken = await userIdToken(env, record.refreshToken);
+  } catch {
+    return text("Sua sessão no forma expirou. Abra Configurações → Saúde do celular, gere uma nova chave e cole no HC Webhook.", 401);
+  }
+  const months = [...new Set([...days.keys()].map((d) => `forma.health.${d.slice(0, 7)}`))];
+  const docs = await readUserDocs(env, record.uid, record.refreshToken, months, idToken);
+  for (const docKey of months) {
+    const current = (docs[docKey] ?? {}) as Record<string, HealthDay>;
+    for (const [date, add] of days) if (`forma.health.${date.slice(0, 7)}` === docKey) current[date] = mergeHealthDay(current[date], add, now);
+    const name = `projects/${env.FIREBASE_PROJECT_ID}/databases/(default)/documents/users/${record.uid}/data/${docKey}`;
+    const res = await fetch(`https://firestore.googleapis.com/v1/${name}`, {
+      method: "PATCH",
+      headers: { Authorization: `Bearer ${idToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ fields: { json: { stringValue: JSON.stringify(current) }, updatedAt: { timestampValue: new Date(now).toISOString() } } }),
+    });
+    if (!res.ok) return text(`Não foi possível salvar (${res.status}). O HC Webhook tenta de novo na próxima sincronização.`, 502);
+  }
+  return text(healthConnectSummary(days), 200);
 }

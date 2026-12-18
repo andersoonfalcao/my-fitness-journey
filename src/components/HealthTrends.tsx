@@ -46,7 +46,7 @@ export function HealthTrends() {
     <section id="saude" className="scroll-mt-24 space-y-6 rounded-2xl surface-card p-4 sm:p-6">
       <div className="px-2 sm:px-0">
         <h2 className="text-2xl font-bold">Recuperação</h2>
-        <p className="text-sm text-muted-foreground">Da sua Mi Band, pelo app Saúde do iPhone.</p>
+        <p className="text-sm text-muted-foreground">Da sua Mi Band, pela Saúde do celular.</p>
       </div>
 
       {sleep.length > 0 && (

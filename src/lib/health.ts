@@ -3,14 +3,17 @@ import { STRAVA_WORKER, type StravaActivity } from "./strava";
 import { useLocal } from "./store";
 
 /**
- * Data from the iPhone's Health app (the Mi Band reaches it through Mi Fitness). Web apps can't read Health, so an
- * iPhone Shortcut reads it and posts to the Worker (strava-worker/src/health.ts) with a personal key made here; the
+ * Mi Band data from the phone's health store (Mi Fitness writes it there). Web apps can't read it, so another app
+ * posts it to the Worker (strava-worker/src/health.ts) with a personal key made here: on Android the HC Webhook app
+ * reads Health Connect (strava-worker/src/health-connect.ts), on an iPhone a Shortcut reads the Health app. The
  * Worker saves each day in `forma.health.YYYY-MM`. Read-only on the app side.
  */
 export type HealthDay = {
   steps?: number; activeKcal?: number; restingHr?: number; vo2max?: number;
-  /** Heart rate variability of last night (SDNN, ms), the mean of the samples Health has for it. */
+  /** Heart rate variability of last night (ms), the mean of the night's samples: SDNN from the iPhone's Health app,
+   * RMSSD from Android's Health Connect (hrvKind "rmssd"). The two scales differ, so they are never compared. */
   hrv?: number;
+  hrvKind?: "rmssd";
   /** Walking + running distance of the day, in metres. */
   distanceM?: number;
   /** True when distanceM is steps × the band's walking stride rather than a measured distance (see dayDistanceM). */
@@ -50,7 +53,7 @@ export function useLastHealthSend(date: string) {
   return Math.max(0, ...[...Object.values(prevMonth), ...Object.values(thisMonth)].map((d) => d.at ?? 0));
 }
 
-/** Daily steps goal, set in Configurações → Saúde do iPhone. */
+/** Daily steps goal, set in Configurações → Saúde do celular. */
 export const STEPS_GOAL_KEY = "forma.stepsgoal";
 export const DEFAULT_STEPS_GOAL = 8000;
 
@@ -60,7 +63,7 @@ export const READINESS_MIN_DAYS = 5;
 
 /** Last night's HRV against the person's own average of the earlier days, as a fraction (−0.2 = 20% below); null without enough data. */
 export function hrvChange(day: HealthDay, before: HealthDay[]) {
-  const values = before.map((d) => d.hrv).filter((n): n is number => n !== undefined);
+  const values = before.filter((d) => d.hrvKind === day.hrvKind).map((d) => d.hrv).filter((n): n is number => n !== undefined);
   if (day.hrv === undefined || values.length < READINESS_MIN_DAYS) return null;
   const avg = values.reduce((s, n) => s + n, 0) / values.length;
   return avg ? (day.hrv - avg) / avg : null;
@@ -140,7 +143,15 @@ export const createHealthKey = () => call<{ key: string }>("/health/key", { refr
 
 export const revokeHealthKey = () => call<{ ok: boolean }>("/health/revoke", {});
 
-/** Name of the iPhone Shortcut, as in the steps of Configurações → Saúde do iPhone. */
+/** Android phone (the Poco X8 Pro Max): Health Connect data comes through the HC Webhook app. */
+export const isAndroid = () => typeof navigator !== "undefined" && /Android/i.test(navigator.userAgent);
+/**
+ * HC Webhook (Health Connect to Webhook) reads Health Connect and posts to HEALTH_INGEST_URL. It is paid on Google
+ * Play, but the same app (open source, AGPL) is free as a signed APK on its GitHub releases.
+ */
+export const HC_WEBHOOK_RELEASES = "https://github.com/mcnaveen/health-connect-webhook/releases/latest";
+
+/** Name of the iPhone Shortcut, as in the steps of Configurações → Saúde do celular. */
 export const HEALTH_SHORTCUT = "forma Saúde";
 export const isIos = () =>
   typeof navigator !== "undefined" && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));

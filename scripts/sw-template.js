@@ -128,7 +128,8 @@ self.addEventListener("push", (event) => {
         renotify: true,
         vibrate: [300, 150, 300],
         icon: "/icon-192.png",
-        badge: "/icon-192.png",
+        // Android draws the badge as a white silhouette in the status bar: a full-colour icon would be a white square.
+        badge: "/badge-96.png",
         data: { url: message.url },
       });
       // End of a rest with the app on screen: the page already beeped, so the notice is taken away at once.

@@ -88,6 +88,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     window.addEventListener(OPEN_COACH, open);
     return () => window.removeEventListener(OPEN_COACH, open);
   }, []);
+  // "Falar com o coach", the long-press shortcut of the Android icon (manifest.webmanifest), opens /#coach.
+  useEffect(() => {
+    if (hash.replace(/^#/, "") === "coach") setCoachOpen(true);
+  }, [hash]);
   useEffect(() => {
     if (!hash) return;
     let tries = 0;

@@ -1,17 +1,29 @@
 {
   "name": "forma — dieta, peso e treinos",
   "short_name": "forma",
+  "description": "Treino, corrida, alimentação e saúde num só app.",
   "lang": "pt-BR",
+  "dir": "ltr",
   "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone"],
+  "orientation": "portrait",
+  "categories": ["health", "fitness", "lifestyle"],
   "background_color": "#0c0e10",
   "theme_color": "#0c0e10",
   "icons": [
     { "src": "/app-icon-180.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
     { "src": "/app-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/app-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/app-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "/app-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/badge-96.png", "sizes": "96x96", "type": "image/png", "purpose": "monochrome" }
+  ],
+  "shortcuts": [
+    { "name": "Registrar refeição", "short_name": "Refeição", "url": "/alimentacao#registrar", "icons": [{ "src": "/shortcuts/comida-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Treino de hoje", "short_name": "Treino", "url": "/treinos", "icons": [{ "src": "/shortcuts/treino-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Corrida de hoje", "short_name": "Corrida", "url": "/treinos?aba=corrida", "icons": [{ "src": "/shortcuts/corrida-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Falar com o coach", "short_name": "Coach", "url": "/#coach", "icons": [{ "src": "/shortcuts/coach-192.png", "sizes": "192x192", "type": "image/png" }] }
   ]
 }

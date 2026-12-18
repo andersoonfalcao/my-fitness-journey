@@ -41,12 +41,14 @@ export function askRestNotifications() {
  */
 export async function notifyRestOver(next: string) {
   if (document.visibilityState === "visible" || typeof Notification === "undefined" || Notification.permission !== "granted") return;
-  const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean } = {
+  const options: NotificationOptions & { vibrate?: number[]; renotify?: boolean; badge?: string } = {
     body: `Próxima: ${next}`,
     tag: "forma-descanso",
     renotify: true,
     vibrate: [300, 150, 300],
     icon: "/icon-192.png",
+    // Android's status bar shows the badge as a white silhouette.
+    badge: "/badge-96.png",
   };
   try {
     const registration = await navigator.serviceWorker?.getRegistration();

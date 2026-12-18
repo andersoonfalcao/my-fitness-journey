@@ -9,6 +9,7 @@ import { auth } from "@/lib/firebase";
 import { restoreCloud } from "@/lib/cloud-store";
 import { STRAVA_WORKER } from "@/lib/strava";
 import { useAuth } from "@/lib/auth";
+import { isIos } from "@/lib/health";
 
 /**
  * Configurações → Conta e dados: the weekly backup the Worker makes on Sunday night (strava-worker/src/backup.ts),
@@ -31,8 +32,8 @@ const size = (bytes: number) => (bytes >= 1_000_000 ? `${(bytes / 1_000_000).toL
 
 async function saveFile(file: BackupFile, date: string) {
   const blob = new File([JSON.stringify(file, null, 1)], `forma-backup-${date}.json`, { type: "application/json" });
-  // The iPhone's home-screen app has no downloads: the share sheet saves to Arquivos.
-  if (navigator.canShare?.({ files: [blob] })) await navigator.share({ files: [blob], title: "Backup do forma" });
+  // The iPhone's home-screen app has no downloads: the share sheet saves to Arquivos. Android downloads to Downloads.
+  if (isIos() && navigator.canShare?.({ files: [blob] })) await navigator.share({ files: [blob], title: "Backup do forma" });
   else {
     const url = URL.createObjectURL(blob);
     Object.assign(document.createElement("a"), { href: url, download: blob.name }).click();

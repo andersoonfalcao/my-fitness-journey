@@ -1,0 +1,226 @@
+// Health Connect data (Android) sent by the HC Webhook app (github.com/mcnaveen/health-connect-webhook), posted to
+// the same /health/ingest with the same personal key in an Authorization header. On Android the Mi Band reaches
+// Health Connect through Mi Fitness. Pure functions: the payload in, the days to save out.
+//
+// The payload (docs/webhook.md of HC Webhook): snake_case arrays per data type, only what is new since the last
+// sync of that type, from a rolling 48-hour window. Steps, distance and active calories come as one total per local
+// day ("Diário", the app's default); the oldest day of the window is cut at the window's start, so a total that
+// doesn't start at local midnight is partial and only raises what is saved.
+import type { HealthDay } from "./health";
+
+/** Metres per step Mi Fitness uses for the day's distance (same as the iPhone path). */
+const BAND_STRIDE_M = 0.566;
+/** Sleep source kept when more than one app recorded the night: Mi Fitness (com.mi.health) or another Xiaomi app. */
+const PREFERRED_SLEEP_ORIGIN = /mi\.health|xiaomi/i;
+/** Health Connect sleep stages that count as asleep: sleeping (2), light (4), deep (5), REM (6). */
+const ASLEEP = new Set(["2", "4", "5", "6", "sleeping", "light", "deep", "rem"]);
+
+type Rec = Record<string, unknown>;
+const arr = (v: unknown): Rec[] => (Array.isArray(v) ? v.filter((x): x is Rec => !!x && typeof x === "object") : []);
+const num = (v: unknown) => (typeof v === "number" ? v : typeof v === "string" && v.trim() ? Number(v) : NaN);
+const ms = (v: unknown) => (typeof v === "string" ? Date.parse(v) : NaN);
+const origin = (r: Rec) => String((r.metadata as Rec | undefined)?.data_origin ?? "");
+
+/** True for a payload of HC Webhook (as opposed to the iPhone Shortcut's flat fields). */
+export function isHealthConnectPayload(body: Rec) {
+  return typeof body.app_version === "string" || Array.isArray(body.steps) || Array.isArray(body.sleep) || Array.isArray(body.heart_rate);
+}
+
+/** The payload's zone when it is a real one (the app writes "UTC" unless set to local time). */
+export function payloadZone(body: Rec, fallback: string) {
+  const tz = typeof body.timezone === "string" ? body.timezone : "";
+  if (!tz || tz === "UTC") return fallback;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone: tz });
+    return tz;
+  } catch {
+    return fallback;
+  }
+}
+
+const localDate = (t: number, tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(t));
+const localHour = (t: number, tz: string) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", hour: "2-digit", minute: "2-digit" }).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+  return +p.hour! + +p.minute! / 60;
+};
+/** The night a moment belongs to: the day whose noon ends it (a sleep or HRV at 23:00 counts for the next day). */
+const nightOf = (t: number, tz: string) => localDate(t + 12 * 3600_000, tz);
+
+/** What one payload brings for each day. `partial` names the totals that cover only part of their day. */
+export type HcDay = Partial<HealthDay> & { partial?: ("steps" | "distanceM" | "activeKcal")[]; hrvKind?: "rmssd" };
+
+/** Daily totals (steps, distance, kcal): summed per local day; partial when not one record from local midnight. */
+function dailyTotals(records: Rec[], field: string, tz: string) {
+  const days = new Map<string, { total: number; count: number; full: boolean }>();
+  for (const r of records) {
+    const start = ms(r.start_time);
+    const value = num(r[field]);
+    if (Number.isNaN(start) || !(value >= 0)) continue;
+    const day = localDate(start, tz);
+    const cur = days.get(day) ?? { total: 0, count: 0, full: false };
+    cur.total += value;
+    cur.count++;
+    cur.full = cur.count === 1 && localHour(start, tz) === 0;
+    days.set(day, cur);
+  }
+  return days;
+}
+
+/** Last night's sleep per day, from the sessions (Mi Fitness wins when several apps recorded the same night). */
+function sleepByNight(sessions: Rec[], tz: string) {
+  const nights = new Map<string, Rec[]>();
+  for (const s of sessions) {
+    const end = ms(s.session_end_time);
+    if (Number.isNaN(end)) continue;
+    const day = nightOf(end, tz);
+    nights.set(day, [...(nights.get(day) ?? []), s]);
+  }
+  const out = new Map<string, Pick<HealthDay, "sleepMin" | "sleepStart" | "sleepEnd">>();
+  for (const [day, list] of nights) {
+    const preferred = list.filter((s) => PREFERRED_SLEEP_ORIGIN.test(origin(s)));
+    const kept = preferred.length && preferred.length < list.length ? preferred : list;
+    const intervals: [number, number][] = [];
+    for (const s of kept) {
+      const stages = arr(s.stages);
+      if (stages.length) {
+        for (const st of stages) {
+          const [a, b] = [ms(st.start_time), ms(st.end_time)];
+          if (ASLEEP.has(String(st.stage ?? "").toLowerCase()) && b - a >= 60_000) intervals.push([a, b]);
+        }
+      } else {
+        // Sleep resolution "Resumo": the session alone, from its end and length.
+        const end = ms(s.session_end_time);
+        const len = num(s.duration_seconds) * 1000;
+        if (len >= 60_000 && len < 16 * 3600_000) intervals.push([end - len, end]);
+      }
+    }
+    if (!intervals.length) continue;
+    intervals.sort((a, b) => a[0] - b[0]);
+    let total = 0;
+    let [cs, ce] = intervals[0]!;
+    for (const [a, b] of intervals.slice(1)) {
+      if (a <= ce) ce = Math.max(ce, b);
+      else { total += ce - cs; [cs, ce] = [a, b]; }
+    }
+    total += ce - cs;
+    const sleepMin = Math.round(total / 60000);
+    if (sleepMin < 30 || sleepMin > 16 * 60) continue;
+    out.set(day, { sleepMin, sleepStart: new Date(intervals[0]![0]).toISOString(), sleepEnd: new Date(Math.max(...intervals.map((i) => i[1]))).toISOString() });
+  }
+  return out;
+}
+
+/** Resting heart rate per day: the mean of the lowest tenth of that day's readings (at least 10 readings). */
+function restingByDay(samples: Rec[], tz: string) {
+  const days = new Map<string, number[]>();
+  for (const s of samples) {
+    const t = ms(s.time);
+    // N-minute buckets carry their mean in avg (and bpm); full samples only bpm.
+    const bpm = num(s.avg ?? s.bpm);
+    if (Number.isNaN(t) || !(bpm >= 30 && bpm <= 220)) continue;
+    const day = localDate(t, tz);
+    days.set(day, [...(days.get(day) ?? []), bpm]);
+  }
+  const out = new Map<string, number>();
+  for (const [day, list] of days) {
+    if (list.length < 10) continue;
+    const low = list.sort((a, b) => a - b).slice(0, Math.max(5, Math.round(list.length / 10)));
+    out.set(day, Math.round(low.reduce((s, n) => s + n, 0) / low.length));
+  }
+  return out;
+}
+
+/** Night HRV (RMSSD, ms) per day: the mean of the readings between 18:00 the evening before and 12:00. */
+function hrvByNight(samples: Rec[], tz: string) {
+  const days = new Map<string, number[]>();
+  for (const s of samples) {
+    const t = ms(s.time);
+    const v = num(s.avg ?? s.rmssd_millis);
+    if (Number.isNaN(t) || !(v >= 5 && v <= 300)) continue;
+    const h = localHour(t, tz);
+    if (h >= 12 && h < 18) continue;
+    const day = nightOf(t, tz);
+    days.set(day, [...(days.get(day) ?? []), v]);
+  }
+  return new Map([...days].map(([d, l]) => [d, Math.round(l.reduce((s, n) => s + n, 0) / l.length)]));
+}
+
+/** Every day the payload has something for, with what it brings. */
+export function healthConnectDays(body: Rec, tz: string): Map<string, HcDay> {
+  const days = new Map<string, HcDay>();
+  const at = (d: string) => days.get(d) ?? (days.set(d, {}), days.get(d)!);
+  const totals = [["steps", "count", "steps"], ["distance", "meters", "distanceM"], ["active_calories", "calories", "activeKcal"]] as const;
+  for (const [key, field, target] of totals) {
+    for (const [d, t] of dailyTotals(arr(body[key]), field, tz)) {
+      const day = at(d);
+      day[target] = Math.round(t.total);
+      if (!t.full) day.partial = [...(day.partial ?? []), target];
+    }
+  }
+  for (const [d, s] of sleepByNight(arr(body.sleep), tz)) Object.assign(at(d), s);
+  // Resting rate written by the band's app, else worked out from the day's readings.
+  const written = new Map<string, number>();
+  for (const r of arr(body.resting_heart_rate)) {
+    const t = ms(r.time);
+    const bpm = num(r.bpm);
+    if (!Number.isNaN(t) && bpm >= 30 && bpm <= 150) written.set(localDate(t, tz), Math.round(bpm));
+  }
+  for (const [d, bpm] of restingByDay(arr(body.heart_rate), tz)) if (!written.has(d)) at(d).restingHr = bpm;
+  for (const [d, bpm] of written) at(d).restingHr = bpm;
+  for (const [d, hrv] of hrvByNight(arr(body.heart_rate_variability), tz)) Object.assign(at(d), { hrv, hrvKind: "rmssd" as const });
+  for (const r of arr(body.vo2_max).sort((a, b) => ms(a.time) - ms(b.time))) {
+    const t = ms(r.time);
+    const v = num(r.ml_per_kg_per_min);
+    if (!Number.isNaN(t) && v >= 10 && v <= 90) at(localDate(t, tz)).vo2max = Math.round(v * 10) / 10;
+  }
+  return days;
+}
+
+/**
+ * A day already saved plus what a payload brings. Full-day totals replace, partial ones only raise; a resting rate
+ * worked out again keeps the lower (a short window of readings can only overestimate it); a sleep typed in the app
+ * stays; without a measured distance the band's steps × stride stands in for it, as on the iPhone.
+ */
+export function mergeHealthDay(saved: HealthDay | undefined, add: HcDay, now: number): HealthDay {
+  const { partial = [], ...fields } = add;
+  const next: HealthDay = { ...saved, at: now };
+  for (const k of ["steps", "distanceM", "activeKcal"] as const) {
+    const v = fields[k];
+    if (v === undefined) continue;
+    next[k] = partial.includes(k) && saved?.[k] !== undefined ? Math.max(saved[k]!, v) : v;
+    if (k === "distanceM") next.distanceEst = false;
+  }
+  if (fields.restingHr !== undefined) next.restingHr = saved?.restingHr !== undefined && saved.at > now - 36 * 3600_000 ? Math.min(saved.restingHr, fields.restingHr) : fields.restingHr;
+  if (fields.hrv !== undefined) Object.assign(next, { hrv: fields.hrv, hrvKind: fields.hrvKind });
+  if (fields.vo2max !== undefined) next.vo2max = fields.vo2max;
+  if (fields.sleepMin !== undefined && !saved?.sleepManual) {
+    next.sleepMin = fields.sleepMin;
+    next.sleepStart = fields.sleepStart;
+    next.sleepEnd = fields.sleepEnd;
+  }
+  if (next.steps !== undefined && (next.distanceM === undefined || next.distanceEst)) {
+    next.distanceM = Math.round(next.steps * BAND_STRIDE_M);
+    next.distanceEst = true;
+  }
+  return next;
+}
+
+const hm = (min: number) => `${Math.floor(min / 60)}h${String(min % 60).padStart(2, "0")}`;
+const fmt = (n: number, digits = 0) => n.toLocaleString("pt-BR", { maximumFractionDigits: digits });
+
+/** One line per day for HC Webhook's log ("forma recebeu 17/12: sono 6h40 · 8.432 passos …"). */
+export function healthConnectSummary(days: Map<string, HcDay>) {
+  if (!days.size) return "forma recebeu o envio, mas sem dados novos (passos, sono, batimentos). Confira as permissões do HC Webhook no Health Connect.";
+  return [...days].sort(([a], [b]) => a.localeCompare(b)).map(([d, day]) => {
+    const parts = [
+      day.sleepMin !== undefined && `sono ${hm(day.sleepMin)}`,
+      day.steps !== undefined && `${fmt(day.steps)} passos`,
+      day.distanceM !== undefined && `${fmt(day.distanceM / 1000, 2)} km`,
+      day.activeKcal !== undefined && `${fmt(day.activeKcal)} kcal ativas`,
+      day.restingHr !== undefined && `repouso ${day.restingHr} bpm`,
+      day.hrv !== undefined && `HRV ${day.hrv} ms`,
+      day.vo2max !== undefined && `VO2 máx ${fmt(day.vo2max, 1)}`,
+    ].filter(Boolean);
+    return `forma recebeu ${d.slice(8)}/${d.slice(5, 7)}: ${parts.join(" · ") || "nada novo"}`;
+  }).join("\n");
+}

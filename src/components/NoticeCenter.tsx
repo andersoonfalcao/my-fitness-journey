@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Profile } from "@/lib/store";
 import { PushNotice } from "@/components/PushNotice";
+import { InstallCard } from "@/components/InstallCard";
 import { WeightNotices } from "@/components/WeightInsights";
 import { DeloadCard } from "@/components/DeloadCard";
 import { TrainingInsights } from "@/components/TrainingInsights";
@@ -17,6 +18,7 @@ import { AchievementWatcher } from "@/components/Achievements";
 export function NoticeList({ profile }: { profile: Profile | null }) {
   return (
     <>
+      <InstallCard dismissable />
       <PushNotice />
       {profile && (
         <>
