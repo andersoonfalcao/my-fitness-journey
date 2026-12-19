@@ -100,6 +100,21 @@ async function accessToken(env: Env, uid: string): Promise<Stored | null> {
   return next;
 }
 
+/**
+ * Removes the app from the athlete's Strava account (Configurações → Meus aplicativos). The access token lasts 6 hours,
+ * so an old one is refreshed first: revoking with an expired token fails, and the athlete would stay connected,
+ * still taking one of the app's athlete slots on Strava.
+ */
+async function revokeStrava(env: Env, uid: string, stored: Stored) {
+  const token = await accessToken(env, uid).catch(() => stored);
+  const res = await fetch("https://www.strava.com/oauth/deauthorize", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: `access_token=${encodeURIComponent((token ?? stored).access_token)}`,
+  }).catch(() => null);
+  return !!res?.ok;
+}
+
 type StravaDetail = StravaApiActivity & {
   elapsed_time?: number; description?: string; average_speed?: number; max_speed?: number;
   average_watts?: number; suffer_score?: number; pr_count?: number; achievement_count?: number; kudos_count?: number;
@@ -147,6 +162,8 @@ export default {
       const backup = await backupRoute(path, request, env, uid);
       if (typeof backup === "string") return new Response(backup, { headers: { "Content-Type": "application/json", ...headers } });
       if (backup) return json(backup[0], backup[1], headers);
+      // Deleting the account revokes Strava too: refresh its token first so the revoke works.
+      if (path.startsWith("/account")) await accessToken(env, uid).catch(() => null);
       const account = await accountRoute(path, request, env, uid);
       if (account) return json(account[0], account[1], headers);
       const health = await healthKeyRoute(path, request, env, uid);
@@ -159,7 +176,10 @@ export default {
         const athlete = { id: t.athlete?.id ?? 0, name: [t.athlete?.firstname, t.athlete?.lastname].filter(Boolean).join(" ") };
         // Switching to another Strava account: the old one stops sending its activities to this user.
         const previous = await env.TOKENS.get<Stored>(uid, "json");
-        if (previous?.athlete.id && previous.athlete.id !== athlete.id) await unlinkAthlete(env, uid, previous.athlete.id);
+        if (previous?.athlete.id && previous.athlete.id !== athlete.id) {
+          await revokeStrava(env, uid, previous);
+          await unlinkAthlete(env, uid, previous.athlete.id);
+        }
         await env.TOKENS.put(uid, JSON.stringify({ access_token: t.access_token, refresh_token: t.refresh_token, expires_at: t.expires_at, athlete }));
         await linkAthlete(env, uid, athlete.id, typeof refreshToken === "string" ? refreshToken : null);
         return json({ connected: true, athlete }, 200, headers);
@@ -247,11 +267,7 @@ export default {
       if (path === "/disconnect" && request.method === "POST") {
         const stored = await env.TOKENS.get<Stored>(uid, "json");
         if (stored) {
-          await fetch("https://www.strava.com/oauth/deauthorize", {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body: `access_token=${encodeURIComponent(stored.access_token)}`,
-          }).catch(() => undefined);
+          await revokeStrava(env, uid, stored);
           await env.TOKENS.delete(uid);
           await unlinkAthlete(env, uid, stored.athlete.id);
         }
