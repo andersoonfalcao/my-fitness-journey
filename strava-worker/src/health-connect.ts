@@ -242,6 +242,44 @@ const EXERCISE_SPORT: Record<string, string> = {
 export const exerciseSport = (type: unknown) => EXERCISE_SPORT[String(type ?? "").toLowerCase().replace(/^exercise_type_/, "").replace(/[^a-z0-9]/g, "")] ?? "Workout";
 
 /** Band workouts (Mi Fitness → Health Connect) as activities; id = minus the start in seconds, so a resend is the same one. */
+/** Calorie records short enough to place in time (the daily totals of "Diário" are not). */
+const MAX_PIECE_MS = 2 * 3600_000;
+type Piece = { start: number; end: number; kcal: number };
+const pieces = (records: Rec[]): Piece[] =>
+  records
+    .map((r) => ({ start: ms(r.start_time), end: ms(r.end_time), kcal: num(r.calories) }))
+    .filter((p) => p.end > p.start && p.end - p.start <= MAX_PIECE_MS && p.kcal >= 0);
+
+/** Calories inside [start, end), each piece counted by the share of it that falls inside; null when under 80% is covered. */
+function kcalIn(list: Piece[], start: number, end: number) {
+  let kcal = 0;
+  let covered = 0;
+  for (const p of list) {
+    const overlap = Math.min(end, p.end) - Math.max(start, p.start);
+    if (overlap <= 0) continue;
+    kcal += (p.kcal * overlap) / (p.end - p.start);
+    covered += overlap;
+  }
+  return covered >= 0.8 * (end - start) ? kcal : null;
+}
+
+/**
+ * A workout's active calories, like Mi Fitness shows them. Active calories in the workout's window when the band
+ * writes them in pieces; otherwise total calories in the window minus the resting burn for that time, the resting
+ * rate being the payload's lowest total-calorie pace (the 10th percentile of kcal per minute: sleep and rest).
+ */
+export function workoutKcal(body: Rec, start: number, end: number): number | null {
+  const active = kcalIn(pieces(arr(body.active_calories)), start, end);
+  if (active !== null) return Math.round(active);
+  const total = pieces(arr(body.total_calories));
+  const inWindow = kcalIn(total, start, end);
+  if (inWindow === null) return null;
+  const rates = total.filter((p) => p.end <= start || p.start >= end).map((p) => p.kcal / ((p.end - p.start) / 60_000)).sort((a, b) => a - b);
+  if (rates.length < 5) return null;
+  const resting = rates[Math.floor(rates.length * 0.1)]!;
+  return Math.max(0, Math.round(inWindow - resting * ((end - start) / 60_000)));
+}
+
 export function exerciseActivities(body: Rec, tz: string): StravaActivity[] {
   const out: StravaActivity[] = [];
   for (const r of arr(body.exercise)) {
@@ -266,7 +304,7 @@ export function exerciseActivities(body: Rec, tz: string): StravaActivity[] {
       elevationM: 0,
       avgHr: hr(r.avg_heart_rate_bpm),
       maxHr: hr(r.max_heart_rate_bpm),
-      kcal: null,
+      kcal: workoutKcal(body, start, Number.isNaN(end) ? start + seconds * 1000 : end),
       source: "band",
     });
   }

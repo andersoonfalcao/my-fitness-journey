@@ -43,22 +43,33 @@ const sameWorkout = (a: StravaActivity, b: StravaActivity) => Math.abs(Date.pars
  * of the same workout (Strava has more detail), and a band workout is added only when no record of it exists.
  * Returns the sorted list and how many workouts are new.
  */
-export function mergeActivities(current: StravaActivity[], fresh: StravaActivity[]): { list: StravaActivity[]; added: number } {
+export function mergeActivities(current: StravaActivity[], fresh: StravaActivity[]): { list: StravaActivity[]; added: number; changed: boolean } {
   let list = [...current];
   let added = 0;
+  let changed = false;
   for (const a of fresh) {
-    if (list.some((x) => x.id === a.id)) continue;
+    const same = list.find((x) => x.id === a.id);
+    if (same) {
+      // The band's workout sent again can bring what the first send lacked (its calories, once the band wrote them).
+      if (a.source === "band" && same.source === "band" && a.kcal !== null && same.kcal === null) {
+        list = list.map((x) => (x === same ? { ...a, app: same.app } : x));
+        changed = true;
+      }
+      continue;
+    }
     if (a.source === "band") {
       if (list.some((x) => sameWorkout(x, a))) continue;
       list.push(a);
       added++;
+      changed = true;
       continue;
     }
     const copies = list.filter((x) => x.source === "band" && sameWorkout(x, a));
     if (copies.length) list = list.filter((x) => !copies.includes(x));
     else added++;
+    changed = true;
     // A cardio from the app already joined to the band's copy stays with the workout.
     list.push(copies[0]?.app ? { ...a, app: copies[0].app } : a);
   }
-  return { list: list.sort((x, y) => x.start.localeCompare(y.start)), added };
+  return { list: list.sort((x, y) => x.start.localeCompare(y.start)), added, changed };
 }

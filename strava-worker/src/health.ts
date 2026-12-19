@@ -473,7 +473,7 @@ async function ingestHealthConnect(env: NotifyEnv, record: KeyRecord, body: Reco
     for (const key of keys) {
       const current = (saved[key] as StravaActivity[] | undefined) ?? [];
       const merged = mergeActivities(current, workouts.filter((w) => `forma.strava.${w.date.slice(0, 7)}` === key));
-      if (merged.added) changed.push([key, merged.list]);
+      if (merged.changed) changed.push([key, merged.list]);
     }
     if (changed.length) await writeUserDocs(env, record.uid, idToken, changed);
   }
