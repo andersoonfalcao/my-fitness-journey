@@ -98,7 +98,7 @@ function bandDetail(a: StravaActivity): StravaDetail {
     id: a.id, name: a.name, sport: a.sport, start: a.start, startLocal: new Date(Date.parse(a.start) - new Date(a.start).getTimezoneOffset() * 60_000).toISOString(), description: null,
     distanceM: a.distanceM, movingS: a.movingS, elapsedS: a.movingS, elevationM: 0,
     avgSpeed: a.distanceM && a.movingS ? a.distanceM / a.movingS : null, maxSpeed: null, avgHr: a.avgHr, maxHr: a.maxHr,
-    avgCadence: a.cadence ?? null, avgWatts: null, kcal: a.kcal, sufferScore: null,
+    avgCadence: /Run|Walk|Hike|Ride/.test(a.sport) ? (a.cadence ?? null) : null, avgWatts: null, kcal: a.kcal, sufferScore: null,
     prCount: 0, achievements: 0, kudos: 0, device: "Mi Band (Mi Fitness)", polyline: null, splits: [],
   };
 }

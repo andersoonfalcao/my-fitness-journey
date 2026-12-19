@@ -10,7 +10,7 @@ describe("treinos da Mi Band pelo Health Connect", () => {
   test("lê as sessões de exercício do HC Webhook", () => {
     const body = { app_version: "2.0", exercise: [
       { type: "EXERCISE_TYPE_RUNNING", start_time: "2026-12-17T09:11:51Z", end_time: "2026-12-17T09:39:41Z", duration_seconds: 1670, distance_meters: 5012.6, avg_heart_rate_bpm: 158, max_heart_rate_bpm: 181, avg_cadence_spm: 166 },
-      { type: "70", start_time: "2026-12-18T23:53:00Z", end_time: "2026-12-19T01:00:00Z", duration_seconds: 4006 },
+      { type: "70", start_time: "2026-12-18T23:53:00Z", end_time: "2026-12-19T01:00:00Z", duration_seconds: 4006, avg_cadence_spm: 5 },
       { type: "running", start_time: "2026-12-18T10:00:00Z", end_time: "2026-12-18T10:00:30Z", duration_seconds: 30 },
     ] };
     expect(isHealthConnectPayload({ exercise: [] })).toBe(true);
@@ -19,7 +19,7 @@ describe("treinos da Mi Band pelo Health Connect", () => {
     expect(run).toMatchObject({ sport: "Run", date: "2026-12-17", distanceM: 5013, movingS: 1670, avgHr: 158, maxHr: 181, cadence: 83, source: "band", name: "Corrida (Mi Fitness)" });
     expect(run!.id).toBe(-Math.floor(Date.parse("2026-12-17T09:11:51Z") / 1000));
     // 20:53 em Fortaleza ainda é o dia 18.
-    expect(gym).toMatchObject({ sport: "WeightTraining", date: "2026-12-18", name: "Musculação (Mi Fitness)" });
+    expect(gym).toMatchObject({ sport: "WeightTraining", date: "2026-12-18", name: "Musculação (Mi Fitness)", cadence: null });
   });
 
   test("tipos por número ou nome", () => {

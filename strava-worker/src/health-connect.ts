@@ -241,6 +241,8 @@ const EXERCISE_SPORT: Record<string, string> = {
 };
 export const exerciseSport = (type: unknown) => EXERCISE_SPORT[String(type ?? "").toLowerCase().replace(/^exercise_type_/, "").replace(/[^a-z0-9]/g, "")] ?? "Workout";
 
+export const CADENCE_SPORTS = /Run|Walk|Hike|Ride/;
+
 /** Band workouts (Mi Fitness → Health Connect) as activities; id = minus the start in seconds, so a resend is the same one. */
 export function exerciseActivities(body: Rec, tz: string): StravaActivity[] {
   const out: StravaActivity[] = [];
@@ -262,7 +264,8 @@ export function exerciseActivities(body: Rec, tz: string): StravaActivity[] {
       distanceM: dist > 0 ? Math.round(dist) : 0,
       movingS: seconds,
       // Strava keeps one foot's steps per minute for runs and walks; Health Connect counts both.
-      cadence: cadence > 0 ? Math.round(/Run|Walk|Hike/.test(sport) ? cadence / 2 : cadence) : null,
+      // Only where cadence means something (steps or pedal strokes); a strength session's "cadence" is noise.
+      cadence: cadence > 0 && CADENCE_SPORTS.test(sport) ? Math.round(/Run|Walk|Hike/.test(sport) ? cadence / 2 : cadence) : null,
       elevationM: 0,
       avgHr: hr(r.avg_heart_rate_bpm),
       maxHr: hr(r.max_heart_rate_bpm),
