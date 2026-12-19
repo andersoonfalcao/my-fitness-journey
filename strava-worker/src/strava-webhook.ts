@@ -4,7 +4,7 @@
 // The subscription is created by the cron, once, with the app's Strava client (one subscription per app).
 import { buildPlan, formatPace, matchWeek, pacesFor, runPerformance, weekOf, type RunPlanConfig } from "../../src/lib/running";
 import { cardioKey, joinCardio, type CardioRecord } from "../../src/lib/cardio-core";
-import { sportLabel, type StravaActivity } from "../../src/lib/strava-types";
+import { mergeActivities, sportLabel, type StravaActivity } from "../../src/lib/strava-types";
 import { pushUser, readUserDocs, userIdToken, userRefreshToken, writeUserDocs, type Message, type NotifyEnv } from "./notify";
 
 export interface StravaEnv extends NotifyEnv {
@@ -159,7 +159,7 @@ export async function handleEvent(env: StravaEnv, event: StravaEvent, accessToke
   const docs = await readUserDocs(env, uid, refreshToken, [key, prevKey, cardioKey(activity.date), "forma.run.plan"], idToken);
   const current = (docs[key] as StravaActivity[] | undefined) ?? [];
   if (current.some((x) => x.id === activity.id)) return "já estava";
-  const next = [...current, activity].sort((x, y) => x.start.localeCompare(y.start));
+  const next = mergeActivities(current, [activity]).list;
   // A cardio started in the app is waiting for this activity: the two become one record, as in the app's sync.
   const joined = joinCardio((docs[cardioKey(activity.date)] as CardioRecord[] | undefined) ?? [], next);
   await writeUserDocs(env, uid, idToken, joined.joined ? [[key, joined.activities], [cardioKey(activity.date), joined.waiting]] : [[key, next]]);

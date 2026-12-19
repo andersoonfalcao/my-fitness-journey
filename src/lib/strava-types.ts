@@ -19,6 +19,8 @@ export type StravaActivity = {
   avgHr: number | null;
   maxHr: number | null;
   kcal: number | null;
+  /** "band": a workout the Mi Band recorded, read from Health Connect (Mi Fitness) instead of Strava; its id is negative. */
+  source?: "band";
   /** The cardio started in the app that is this same activity (src/lib/cardio.ts): treadmill speed and incline live here. */
   app?: CardioRecord | undefined;
 };
@@ -31,3 +33,32 @@ const SPORTS: Record<string, string> = {
   StairStepper: "Escada", Rowing: "Remo", Soccer: "Futebol", Tennis: "Tênis", Pilates: "Pilates", HighIntensityIntervalTraining: "HIIT",
 };
 export const sportLabel = (sport: string) => SPORTS[sport] ?? sport;
+
+/** Two records of one workout (Mi Fitness sends it to Strava and to Health Connect) start within this of each other. */
+const SAME_WORKOUT_MS = 3 * 60_000;
+const sameWorkout = (a: StravaActivity, b: StravaActivity) => Math.abs(Date.parse(a.start) - Date.parse(b.start)) <= SAME_WORKOUT_MS;
+
+/**
+ * Adds new activities to a month's list without doubling a workout: a Strava activity replaces the band's copy
+ * of the same workout (Strava has more detail), and a band workout is added only when no record of it exists.
+ * Returns the sorted list and how many workouts are new.
+ */
+export function mergeActivities(current: StravaActivity[], fresh: StravaActivity[]): { list: StravaActivity[]; added: number } {
+  let list = [...current];
+  let added = 0;
+  for (const a of fresh) {
+    if (list.some((x) => x.id === a.id)) continue;
+    if (a.source === "band") {
+      if (list.some((x) => sameWorkout(x, a))) continue;
+      list.push(a);
+      added++;
+      continue;
+    }
+    const copies = list.filter((x) => x.source === "band" && sameWorkout(x, a));
+    if (copies.length) list = list.filter((x) => !copies.includes(x));
+    else added++;
+    // A cardio from the app already joined to the band's copy stays with the workout.
+    list.push(copies[0]?.app ? { ...a, app: copies[0].app } : a);
+  }
+  return { list: list.sort((x, y) => x.start.localeCompare(y.start)), added };
+}

@@ -7,6 +7,7 @@
 // day ("Diário", the app's default); the oldest day of the window is cut at the window's start, so a total that
 // doesn't start at local midnight is partial and only raises what is saved.
 import type { HealthDay } from "./health";
+import type { StravaActivity } from "../../src/lib/strava-types";
 
 /** Metres per step Mi Fitness uses for the day's distance (same as the iPhone path). */
 const BAND_STRIDE_M = 0.566;
@@ -23,7 +24,7 @@ const origin = (r: Rec) => String((r.metadata as Rec | undefined)?.data_origin ?
 
 /** True for a payload of HC Webhook (as opposed to the iPhone Shortcut's flat fields). */
 export function isHealthConnectPayload(body: Rec) {
-  return typeof body.app_version === "string" || Array.isArray(body.steps) || Array.isArray(body.sleep) || Array.isArray(body.heart_rate);
+  return typeof body.app_version === "string" || Array.isArray(body.steps) || Array.isArray(body.sleep) || Array.isArray(body.heart_rate) || Array.isArray(body.exercise);
 }
 
 /** The payload's zone when it is a real one (the app writes "UTC" unless set to local time). */
@@ -224,3 +225,52 @@ export function healthConnectSummary(days: Map<string, HcDay>) {
     return `forma recebeu ${d.slice(8)}/${d.slice(5, 7)}: ${parts.join(" · ") || "nada novo"}`;
   }).join("\n");
 }
+
+/**
+ * Health Connect exercise types (ExerciseSessionRecord.EXERCISE_TYPE_*) as Strava sport types, so a band workout is
+ * shown and counted like a Strava one. HC Webhook may send the number or the name; both are accepted.
+ */
+const EXERCISE_SPORT: Record<string, string> = {
+  "8": "Ride", biking: "Ride", "9": "VirtualRide", bikingstationary: "VirtualRide", "13": "Workout", calisthenics: "Workout",
+  "25": "Elliptical", elliptical: "Elliptical", "36": "HighIntensityIntervalTraining", highintensityintervaltraining: "HighIntensityIntervalTraining",
+  "37": "Hike", hiking: "Hike", "48": "Pilates", pilates: "Pilates", "54": "Rowing", rowingmachine: "Rowing", rowing: "Rowing",
+  "56": "Run", running: "Run", "57": "VirtualRun", runningtreadmill: "VirtualRun", "68": "StairStepper", stairclimbing: "StairStepper",
+  "69": "StairStepper", stairclimbingmachine: "StairStepper", "70": "WeightTraining", strengthtraining: "WeightTraining",
+  "73": "Swim", swimmingopenwater: "Swim", "74": "Swim", swimmingpool: "Swim", "79": "Walk", walking: "Walk",
+  "81": "WeightTraining", weightlifting: "WeightTraining", "83": "Yoga", yoga: "Yoga", "64": "Soccer", soccer: "Soccer", footballsoccer: "Soccer",
+};
+export const exerciseSport = (type: unknown) => EXERCISE_SPORT[String(type ?? "").toLowerCase().replace(/^exercise_type_/, "").replace(/[^a-z0-9]/g, "")] ?? "Workout";
+
+/** Band workouts (Mi Fitness → Health Connect) as activities; id = minus the start in seconds, so a resend is the same one. */
+export function exerciseActivities(body: Rec, tz: string): StravaActivity[] {
+  const out: StravaActivity[] = [];
+  for (const r of arr(body.exercise)) {
+    const start = ms(r.start_time);
+    const end = ms(r.end_time);
+    const seconds = num(r.duration_seconds) > 0 ? Math.round(num(r.duration_seconds)) : Math.round((end - start) / 1000);
+    if (Number.isNaN(start) || !(seconds >= 60)) continue;
+    const sport = exerciseSport(r.type);
+    const hr = (v: unknown) => (num(v) >= 30 && num(v) <= 230 ? Math.round(num(v)) : null);
+    const dist = num(r.distance_meters);
+    const cadence = num(r.avg_cadence_spm);
+    out.push({
+      id: -Math.floor(start / 1000),
+      name: `${sportLabelPt(sport)} (Mi Fitness)`,
+      sport,
+      date: localDate(start, tz),
+      start: new Date(start).toISOString(),
+      distanceM: dist > 0 ? Math.round(dist) : 0,
+      movingS: seconds,
+      // Strava keeps one foot's steps per minute for runs and walks; Health Connect counts both.
+      cadence: cadence > 0 ? Math.round(/Run|Walk|Hike/.test(sport) ? cadence / 2 : cadence) : null,
+      elevationM: 0,
+      avgHr: hr(r.avg_heart_rate_bpm),
+      maxHr: hr(r.max_heart_rate_bpm),
+      kcal: null,
+      source: "band",
+    });
+  }
+  return out;
+}
+const SPORT_PT: Record<string, string> = { Run: "Corrida", VirtualRun: "Corrida na esteira", Walk: "Caminhada", Ride: "Pedal", VirtualRide: "Bike ergométrica", WeightTraining: "Musculação", Workout: "Treino", Hike: "Trilha", Swim: "Natação", Yoga: "Yoga", Elliptical: "Elíptico", Rowing: "Remo", StairStepper: "Escada", Pilates: "Pilates", HighIntensityIntervalTraining: "HIIT", Soccer: "Futebol" };
+const sportLabelPt = (sport: string) => SPORT_PT[sport] ?? "Treino";

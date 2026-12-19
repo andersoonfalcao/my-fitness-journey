@@ -1,7 +1,7 @@
 import { auth } from "./firebase";
 import { readCloudOnce, writeCloud, writeCloudMany } from "./cloud-store";
 import { cardioKey, joinCardio, type CardioRecord } from "./cardio";
-import type { StravaActivity } from "./strava-types";
+import { mergeActivities, type StravaActivity } from "./strava-types";
 
 // Cloudflare Worker that holds the Strava tokens (strava-worker/). Public client id; the secret stays there.
 export { STRAVA_WORKER } from "./strava-types";
@@ -59,7 +59,12 @@ export function startStravaConnect() {
 export async function finishStravaConnect(code: string, state: string | null) {
   if (state !== sessionStorage.getItem("forma.strava.state")) throw new Error("A conexão com o Strava expirou. Tente conectar de novo.");
   sessionStorage.removeItem("forma.strava.state");
-  return call<{ connected: boolean; athlete: { name: string } }>("/connect", { method: "POST", body: JSON.stringify({ code, refreshToken: auth().currentUser?.refreshToken }) });
+  const result = await call<{ connected: boolean; athlete: { name: string } }>("/connect", { method: "POST", body: JSON.stringify({ code, refreshToken: auth().currentUser?.refreshToken }) });
+  // A new connection (maybe another account) fetches the last 60 days again, not only what is newer than the
+  // previous account's last activity; activities already saved are kept once (same id).
+  const uid = auth().currentUser?.uid;
+  if (uid) writeCloud(uid, SYNC_KEY, null);
+  return result;
 }
 
 export type StravaDetail = {
@@ -76,6 +81,7 @@ export type StravaDetail = {
  * reports exact calories, the stored activity is updated so the day close uses the better number.
  */
 export async function stravaActivityDetail(uid: string, activity: StravaActivity): Promise<StravaDetail | null> {
+  if (activity.source === "band") return bandDetail(activity);
   const { connected, activity: detail } = await call<{ connected: boolean; activity?: StravaDetail }>(`/activity?id=${activity.id}`);
   if (!connected || !detail) return null;
   if (detail.kcal !== null && detail.kcal !== activity.kcal) {
@@ -84,6 +90,17 @@ export async function stravaActivityDetail(uid: string, activity: StravaActivity
     writeCloud(uid, key, list.map((a) => (a.id === activity.id ? { ...a, kcal: detail.kcal } : a)));
   }
   return detail;
+}
+
+/** A band workout (Health Connect) has no more detail than what was saved: shown with what it has. */
+function bandDetail(a: StravaActivity): StravaDetail {
+  return {
+    id: a.id, name: a.name, sport: a.sport, start: a.start, startLocal: new Date(Date.parse(a.start) - new Date(a.start).getTimezoneOffset() * 60_000).toISOString(), description: null,
+    distanceM: a.distanceM, movingS: a.movingS, elapsedS: a.movingS, elevationM: 0,
+    avgSpeed: a.distanceM && a.movingS ? a.distanceM / a.movingS : null, maxSpeed: null, avgHr: a.avgHr, maxHr: a.maxHr,
+    avgCadence: a.cadence ?? null, avgWatts: null, kcal: a.kcal, sufferScore: null,
+    prCount: 0, achievements: 0, kudos: 0, device: "Mi Band (Mi Fitness)", polyline: null, splits: [],
+  };
 }
 
 /** Sports measured by pace (min/km) rather than speed (km/h). */
@@ -152,11 +169,10 @@ export async function syncStrava(uid: string, force = false): Promise<number | n
   let added = 0;
   for (const [key, list] of byMonth) {
     const current = await readCloudOnce<StravaActivity[]>(uid, key, []);
-    const known = new Set(current.map((a) => a.id));
-    const fresh = list.filter((a) => !known.has(a.id));
-    added += fresh.length;
-    if (!fresh.length) continue;
-    const next = [...current, ...fresh].sort((a, b) => a.start.localeCompare(b.start));
+    const merged = mergeActivities(current, list);
+    added += merged.added;
+    if (merged.list.length === current.length && merged.list.every((a, i) => a === current[i])) continue;
+    const next = merged.list;
     // A cardio started in the app is waiting for this activity: the two become one record, never two.
     const month = list[0]!.date;
     const joined = joinCardio(await readCloudOnce<CardioRecord[]>(uid, cardioKey(month), []), next);
