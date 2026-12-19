@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { exerciseActivities, exerciseSport, isHealthConnectPayload } from "../strava-worker/src/health-connect";
+import { exerciseActivities, exerciseSport, isHealthConnectPayload, workoutKcal } from "../strava-worker/src/health-connect";
 import { mergeActivities, type StravaActivity } from "../src/lib/strava-types";
 
 const strava = (id: number, start: string, extra: Partial<StravaActivity> = {}): StravaActivity => ({
@@ -32,7 +32,7 @@ describe("treinos da Mi Band pelo Health Connect", () => {
   test("não duplica um treino que o Strava já tem, e o Strava substitui a cópia da pulseira", () => {
     const fromStrava = strava(21393551790, "2026-12-18T23:53:00Z");
     const band = strava(-1766102040, "2026-12-18T23:54:10Z", { source: "band", kcal: null });
-    expect(mergeActivities([fromStrava], [band])).toEqual({ list: [fromStrava], added: 0 });
+    expect(mergeActivities([fromStrava], [band])).toEqual({ list: [fromStrava], added: 0, changed: false });
 
     const first = mergeActivities([], [band]);
     expect(first.added).toBe(1);
@@ -44,5 +44,27 @@ describe("treinos da Mi Band pelo Health Connect", () => {
     // Outro treino no mesmo dia continua separado; reenviar o mesmo treino não soma de novo.
     const other = strava(21375304668, "2026-12-18T09:00:00Z", { sport: "Run" });
     expect(mergeActivities(first.list, [other, band]).added).toBe(1);
+  });
+
+  test("calorias do treino: total no horário menos o gasto em repouso", () => {
+    const at = (h: number) => new Date(Date.UTC(2026, 11, 18, 0, 0) + h * 3600_000).toISOString();
+    // Peças de 30 min: 36 kcal em repouso (1,2/min); das 20:00 às 22:00 UTC, 150 kcal por meia hora.
+    const total = Array.from({ length: 48 }, (_, i) => ({ start_time: at(i / 2), end_time: at((i + 1) / 2), calories: i >= 40 && i < 44 ? 150 : 36 }));
+    const body = { total_calories: total, active_calories: [{ start_time: at(0), end_time: at(23), calories: 900 }] };
+    // 20:00–22:00: 600 kcal no total, 144 de repouso → 456 ativas. O total diário de ativas (23 h) é ignorado.
+    expect(workoutKcal(body, Date.parse(at(20)), Date.parse(at(22)))).toBe(456);
+    // Sem peças cobrindo o horário, não inventa.
+    expect(workoutKcal({ total_calories: [] }, Date.parse(at(20)), Date.parse(at(22)))).toBeNull();
+    // Calorias ativas em peças valem direto.
+    expect(workoutKcal({ active_calories: [{ start_time: at(20), end_time: at(21), calories: 200 }] }, Date.parse(at(20)), Date.parse(at(21)))).toBe(200);
+  });
+
+  test("reenvio do mesmo treino traz as calorias que faltavam", () => {
+    const band = strava(-1766102040, "2026-12-18T23:54:00Z", { source: "band", kcal: null });
+    const again = { ...band, kcal: 337 };
+    const merged = mergeActivities([band], [again]);
+    expect(merged).toMatchObject({ added: 0, changed: true });
+    expect(merged.list[0]!.kcal).toBe(337);
+    expect(mergeActivities(merged.list, [again]).changed).toBe(false);
   });
 });

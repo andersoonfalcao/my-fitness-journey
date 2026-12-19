@@ -171,7 +171,7 @@ export async function syncStrava(uid: string, force = false): Promise<number | n
     const current = await readCloudOnce<StravaActivity[]>(uid, key, []);
     const merged = mergeActivities(current, list);
     added += merged.added;
-    if (merged.list.length === current.length && merged.list.every((a, i) => a === current[i])) continue;
+    if (!merged.changed) continue;
     const next = merged.list;
     // A cardio started in the app is waiting for this activity: the two become one record, never two.
     const month = list[0]!.date;
