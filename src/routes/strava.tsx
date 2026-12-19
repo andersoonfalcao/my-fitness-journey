@@ -31,6 +31,12 @@ function StravaCallback() {
       done(params.get("error") === "access_denied" ? "Conexão com o Strava cancelada." : "O Strava não devolveu a autorização.", false);
       return;
     }
+    // On Strava's page the person can untick "atividades": without that permission nothing can be read.
+    const scope = params.get("scope");
+    if (scope !== null && !/activity:read/.test(scope)) {
+      done("O Strava foi autorizado sem acesso às atividades. Conecte de novo e deixe marcada a opção de ver suas atividades.", false);
+      return;
+    }
     finishStravaConnect(code, params.get("state"))
       .then(async ({ athlete }) => {
         setMessage("Buscando suas atividades…");

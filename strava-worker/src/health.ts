@@ -3,8 +3,9 @@
 // saved in the user's own Firestore document `forma.health.YYYY-MM` = { "YYYY-MM-DD": HealthDay }, written with
 // their own credentials so Firestore's rules still apply.
 import { b64url } from "./webpush";
-import { readUserDocs, userIdToken, type NotifyEnv } from "./notify";
-import { healthConnectDays, healthConnectSummary, isHealthConnectPayload, mergeHealthDay, payloadZone } from "./health-connect";
+import { readUserDocs, userIdToken, writeUserDocs, type NotifyEnv } from "./notify";
+import { mergeActivities, type StravaActivity } from "../../src/lib/strava-types";
+import { exerciseActivities, healthConnectDays, healthConnectSummary, isHealthConnectPayload, mergeHealthDay, payloadZone } from "./health-connect";
 
 export type HealthDay = {
   steps?: number; activeKcal?: number; restingHr?: number; vo2max?: number;
@@ -441,7 +442,9 @@ async function ingestHealthConnect(env: NotifyEnv, record: KeyRecord, body: Reco
   const counts = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, Array.isArray(v) ? v.length : v]));
   await env.TOKENS.put(`hlast:${record.uid}`, JSON.stringify({ at: new Date(now).toISOString(), source: "health-connect", size, body: counts }), { expirationTtl: 7 * 86400 });
   const days = healthConnectDays(body, tz);
-  if (!days.size) return text(healthConnectSummary(days), 200);
+  const workouts = exerciseActivities(body, tz);
+  const workoutNote = workouts.length ? `\ntreinos da pulseira: ${workouts.map((w) => `${w.name} ${w.date.slice(8, 10)}/${w.date.slice(5, 7)}`).join(", ")}` : "";
+  if (!days.size && !workouts.length) return text(healthConnectSummary(days), 200);
   let idToken: string;
   try {
     idToken = await userIdToken(env, record.refreshToken);
@@ -461,5 +464,18 @@ async function ingestHealthConnect(env: NotifyEnv, record: KeyRecord, body: Reco
     });
     if (!res.ok) return text(`Não foi possível salvar (${res.status}). O HC Webhook tenta de novo na próxima sincronização.`, 502);
   }
-  return text(healthConnectSummary(days), 200);
+  if (workouts.length) {
+    // Saved with the Strava activities, so Treinos, the running coach and the day close count them; a workout
+    // Strava already has (Mi Fitness also sends it there) is not added twice.
+    const keys = [...new Set(workouts.map((w) => `forma.strava.${w.date.slice(0, 7)}`))];
+    const saved = await readUserDocs(env, record.uid, record.refreshToken, keys, idToken);
+    const changed: [string, unknown][] = [];
+    for (const key of keys) {
+      const current = (saved[key] as StravaActivity[] | undefined) ?? [];
+      const merged = mergeActivities(current, workouts.filter((w) => `forma.strava.${w.date.slice(0, 7)}` === key));
+      if (merged.added) changed.push([key, merged.list]);
+    }
+    if (changed.length) await writeUserDocs(env, record.uid, idToken, changed);
+  }
+  return text((days.size ? healthConnectSummary(days) : "forma recebeu o envio.") + workoutNote, 200);
 }

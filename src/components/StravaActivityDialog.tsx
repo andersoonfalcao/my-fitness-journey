@@ -48,7 +48,7 @@ export function StravaActivityDialog({ activity, onClose }: { activity: StravaAc
             {error ? (
               <p className="text-sm text-destructive">{error}</p>
             ) : !detail ? (
-              <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Buscando os detalhes no Strava…</div>
+              <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Buscando os detalhes…</div>
             ) : (
               <DetailBody d={detail} onShare={() => setShare({ heading: "Sua atividade em uma imagem", title: `${detail.name} no forma.`, fileName: `forma-strava-${activity.date}.png`, make: (bg) => stravaCard(detail, bg) })} />
             )}
@@ -131,9 +131,9 @@ function DetailBody({ d, onShare }: { d: StravaDetail; onShare: () => void }) {
         <button type="button" onClick={onShare} className="inline-flex items-center gap-1 font-bold text-accent">
           <Share2 className="h-3.5 w-3.5" />Compartilhar
         </button>
-        <a href={`https://www.strava.com/activities/${d.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-bold text-strava">
+        {d.id > 0 && <a href={`https://www.strava.com/activities/${d.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-bold text-strava">
           Ver no Strava<ExternalLink className="h-3.5 w-3.5" />
-        </a>
+        </a>}
       </div>
     </div>
   );
