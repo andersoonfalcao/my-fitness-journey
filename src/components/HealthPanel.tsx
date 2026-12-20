@@ -3,7 +3,7 @@ import { Check, Copy, HeartPulse, KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { today, useLocal } from "@/lib/store";
-import { createHealthKey, DEFAULT_STEPS_GOAL, HC_WEBHOOK_RELEASES, HEALTH_INGEST_URL, healthStatus, isIos, revokeHealthKey, STEPS_GOAL_KEY, useLastHealthSend } from "@/lib/health";
+import { createHealthKey, DEFAULT_STEPS_GOAL, HC_WEBHOOK_RELEASES, HEALTH_INGEST_URL, healthLast, healthStatus, type HealthLast, isIos, revokeHealthKey, STEPS_GOAL_KEY, useLastHealthSend } from "@/lib/health";
 
 type Phone = "android" | "iphone";
 
@@ -181,6 +181,8 @@ function AndroidSetup({ last }: { last: number }) {
         </dl>
       </div>
 
+      <LastSend />
+
       <details className="rounded-2xl bg-muted/60 px-4 py-3 text-sm" open={!last}>
         <summary className="flex min-h-11 cursor-pointer items-center font-semibold">Como ligar no Android (5 minutos)</summary>
         <ol className="mt-3 list-decimal space-y-3 pl-5 leading-snug">
@@ -188,6 +190,7 @@ function AndroidSetup({ last }: { last: number }) {
           <li><b>Instale o HC Webhook de graça.</b> Na Play Store ele é pago, mas o mesmo app sai de graça no site do autor: <a href={HC_WEBHOOK_RELEASES} target="_blank" rel="noreferrer" className="font-semibold text-info-text underline underline-offset-4">abrir a página de versões</a>, toque no arquivo <b>.apk</b> em <b>Assets</b>, abra o download e permita que o Chrome instale apps (<b>Instalar apps desconhecidos</b>). Para receber as atualizações sozinho, use o app grátis <b>Obtainium</b> com o endereço github.com/mcnaveen/health-connect-webhook.</li>
           <li><b>Tipos de dados.</b> Ligue <b>Passos</b>, <b>Distância</b>, <b>Calorias ativas</b>, <b>Sono</b>, <b>Frequência cardíaca</b>, <b>FC em repouso</b>, <b>Variabilidade da FC</b>, <b>VO2 máx</b> e <b>Exercício</b> (os treinos da pulseira), e conceda as permissões quando o Health Connect pedir. Deixe a resolução como vem: passos, distância e calorias em <b>Diário</b>.</li>
           <li><b>Webhook.</b> Em <b>URLs de webhook</b>, adicione o <b>Endereço</b> acima. Em <b>Editar cabeçalhos</b>, nome <b>Authorization</b> e valor = o <b>Valor do cabeçalho</b> copiado acima (já começa com <b>Bearer</b>; cada chave nova invalida a anterior). Formato <b>JSON</b>.</li>
+          <li><b>Calorias.</b> Em <b>O que sincronizar</b>, abra <b>Total de calorias</b> e escolha a resolução <b>Diário</b>. O Mi Fitness grava só o total do dia no Health Connect; o forma tira dele o gasto em repouso para chegar às calorias ativas. As calorias de cada treino vêm do batimento médio dele.</li>
           <li><b>Horário.</b> Em <b>Quando sincronizar</b>, escolha <b>Agendado</b> com <b>07:00</b> e <b>22:00</b>. Nas configurações do app, carimbo de data em <b>Hora local</b>.</li>
           <li><b>Teste.</b> Toque em <b>Sincronizar agora</b>. No registro do webhook deve aparecer 200 e “forma recebeu” com a data, o sono e os passos.</li>
           <li><b>Na hora que quiser.</b> Segure a tela inicial → <b>Widgets</b> → <b>HC Webhook</b>, ou adicione o bloco do <b>HC Webhook</b> nos atalhos rápidos (deslize a barra de cima). Um toque envia na hora.</li>
@@ -264,5 +267,34 @@ function AutoSend({ last }: { last: number }) {
         </ol>
       </details>
     </div>
+  );
+}
+
+/** Names of the Health Connect types the forma reads, as HC Webhook shows them in Portuguese. */
+const TYPES: [string, string][] = [
+  ["steps", "Passos"], ["distance", "Distância"], ["active_calories", "Calorias ativas"], ["total_calories", "Total de calorias"],
+  ["basal_metabolic_rate", "Taxa metabólica basal"], ["sleep", "Sono"], ["heart_rate", "Frequência cardíaca"],
+  ["resting_heart_rate", "FC em repouso"], ["heart_rate_variability", "Variabilidade da FC"], ["vo2_max", "VO2 máx"], ["exercise", "Exercícios"],
+];
+
+/**
+ * What the server got in the last send from HC Webhook: how many records of each type the forma reads, so a type
+ * that never arrives (permission off in Health Connect, or a band app that doesn't write it) shows at a glance.
+ */
+function LastSend() {
+  const [data, setData] = useState<HealthLast | null | undefined>(undefined);
+  useEffect(() => { healthLast().then(setData, () => setData(null)); }, []);
+  if (!data || data.source !== "health-connect") return null;
+  const count = (k: string) => (typeof data.body[k] === "number" ? (data.body[k] as number) : 0);
+  return (
+    <details className="rounded-2xl bg-muted/60 px-4 py-3 text-sm">
+      <summary className="flex min-h-11 cursor-pointer items-center font-semibold">O que chegou no último envio</summary>
+      <p className="mt-1 text-xs text-muted-foreground">{new Date(data.at).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · cada envio traz só o que é novo desde o anterior.</p>
+      <ul className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1">
+        {TYPES.map(([k, label]) => (
+          <li key={k} className="flex justify-between gap-2"><span className="min-w-0">{label}</span><span className={`tabular-nums ${count(k) ? "font-semibold" : "text-muted-foreground"}`}>{count(k) || "—"}</span></li>
+        ))}
+      </ul>
+    </details>
   );
 }

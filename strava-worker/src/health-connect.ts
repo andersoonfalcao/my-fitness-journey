@@ -146,8 +146,41 @@ function hrvByNight(samples: Rec[], tz: string) {
   return new Map([...days].map(([d, l]) => [d, Math.round(l.reduce((s, n) => s + n, 0) / l.length)]));
 }
 
+/** What the Worker knows of the person, from `forma.profile`, for calorie estimates when the band sends none. */
+export type BodyInfo = { sex: "m" | "f"; age: number; weightKg: number; heightCm: number };
+
+/** Resting burn per day: the band's basal metabolic rate when it wrote one (watts), else Mifflin-St Jeor. */
+export function basalPerDay(body: Rec, info: BodyInfo | null): number | null {
+  const bmr = arr(body.basal_metabolic_rate).map((r) => num(r.watts)).filter((w) => w > 30 && w < 200).at(-1);
+  if (bmr !== undefined) return bmr * 86400 / 4184;
+  if (!info) return null;
+  return 10 * info.weightKg + 6.25 * info.heightCm - 5 * info.age + (info.sex === "m" ? 5 : -161);
+}
+
+/**
+ * Active calories per day from the total burned, for bands that write only the total (Mi Fitness): the day's total
+ * minus the resting burn for the part of the day the records cover. Only day totals ("Diário", one record from
+ * local midnight) are used: raw pieces arrive a few at a time (only what is new since the last send) and could
+ * not be added up into a day.
+ */
+function activeFromTotal(body: Rec, tz: string, basal: number | null) {
+  const out = new Map<string, { kcal: number; full: boolean }>();
+  if (basal === null) return out;
+  for (const r of arr(body.total_calories)) {
+    const start = ms(r.start_time);
+    const end = ms(r.end_time);
+    const kcal = num(r.calories);
+    if (Number.isNaN(start) || Number.isNaN(end) || !(kcal > 0) || localHour(start, tz) !== 0) continue;
+    const hours = (end - start) / 3600_000;
+    if (hours < 1 || hours > 25) continue;
+    const active = Math.max(0, Math.round(kcal - basal * Math.min(1, hours / 24)));
+    out.set(localDate(start, tz), { kcal: active, full: hours >= 23.5 });
+  }
+  return out;
+}
+
 /** Every day the payload has something for, with what it brings. */
-export function healthConnectDays(body: Rec, tz: string): Map<string, HcDay> {
+export function healthConnectDays(body: Rec, tz: string, info: BodyInfo | null = null): Map<string, HcDay> {
   const days = new Map<string, HcDay>();
   const at = (d: string) => days.get(d) ?? (days.set(d, {}), days.get(d)!);
   const totals = [["steps", "count", "steps"], ["distance", "meters", "distanceM"], ["active_calories", "calories", "activeKcal"]] as const;
@@ -157,6 +190,13 @@ export function healthConnectDays(body: Rec, tz: string): Map<string, HcDay> {
       day[target] = Math.round(t.total);
       if (!t.full) day.partial = [...(day.partial ?? []), target];
     }
+  }
+  // No active calories from the band: worked out from its total (Mi Fitness writes only the total to Health Connect).
+  for (const [d, t] of activeFromTotal(body, tz, basalPerDay(body, info))) {
+    if (days.get(d)?.activeKcal !== undefined) continue;
+    const day = at(d);
+    day.activeKcal = t.kcal;
+    if (!t.full) day.partial = [...(day.partial ?? []), "activeKcal"];
   }
   for (const [d, s] of sleepByNight(arr(body.sleep), tz)) Object.assign(at(d), s);
   // Resting rate written by the band's app, else worked out from the day's readings.
@@ -280,8 +320,32 @@ export function workoutKcal(body: Rec, start: number, end: number): number | nul
   return Math.max(0, Math.round(inWindow - resting * ((end - start) / 60_000)));
 }
 
-export function exerciseActivities(body: Rec, tz: string): StravaActivity[] {
+/**
+ * A workout's calories from the heart rate when the band's calorie records can't be placed in time: Keytel et al.
+ * 2005 (J Sports Sci 23:289) gives the gross burn per minute from the mean heart rate, weight, age and sex; the
+ * resting burn for the same minutes is taken off, as Mi Fitness shows active calories.
+ */
+export function heartRateKcal(avgHr: number, minutes: number, info: BodyInfo, basal: number | null) {
+  const { weightKg: w, age: a } = info;
+  const perMin = info.sex === "m" ? (-55.0969 + 0.6309 * avgHr + 0.1988 * w + 0.2017 * a) / 4.184 : (-20.4022 + 0.4472 * avgHr - 0.1263 * w + 0.074 * a) / 4.184;
+  if (!(perMin > 0)) return null;
+  const resting = (basal ?? 1500) / 1440;
+  return Math.max(0, Math.round((perMin - resting) * minutes));
+}
+
+/** Mean heart rate of the readings inside [start, end), null with fewer than 5. */
+function meanHrIn(body: Rec, start: number, end: number) {
+  const bpm = arr(body.heart_rate).filter((s) => { const t = ms(s.time); return t >= start && t < end; }).map((s) => num(s.avg ?? s.bpm)).filter((n) => n >= 30 && n <= 230);
+  return bpm.length >= 5 ? bpm.reduce((a, b) => a + b, 0) / bpm.length : null;
+}
+
+export function exerciseActivities(body: Rec, tz: string, info: BodyInfo | null = null): StravaActivity[] {
   const out: StravaActivity[] = [];
+  const basal = basalPerDay(body, info);
+  const byHeart = (start: number, seconds: number, avg: number | null) => {
+    const mean = avg ?? meanHrIn(body, start, start + seconds * 1000);
+    return info && mean ? heartRateKcal(mean, seconds / 60, info, basal) : null;
+  };
   for (const r of arr(body.exercise)) {
     const start = ms(r.start_time);
     const end = ms(r.end_time);
@@ -304,7 +368,7 @@ export function exerciseActivities(body: Rec, tz: string): StravaActivity[] {
       elevationM: 0,
       avgHr: hr(r.avg_heart_rate_bpm),
       maxHr: hr(r.max_heart_rate_bpm),
-      kcal: workoutKcal(body, start, Number.isNaN(end) ? start + seconds * 1000 : end),
+      kcal: workoutKcal(body, start, Number.isNaN(end) ? start + seconds * 1000 : end) ?? byHeart(start, seconds, hr(r.avg_heart_rate_bpm)),
       source: "band",
     });
   }

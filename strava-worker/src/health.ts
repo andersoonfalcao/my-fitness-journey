@@ -5,7 +5,7 @@
 import { b64url } from "./webpush";
 import { readUserDocs, userIdToken, writeUserDocs, type NotifyEnv } from "./notify";
 import { mergeActivities, type StravaActivity } from "../../src/lib/strava-types";
-import { exerciseActivities, healthConnectDays, healthConnectSummary, isHealthConnectPayload, mergeHealthDay, payloadZone } from "./health-connect";
+import { exerciseActivities, healthConnectDays, type BodyInfo, healthConnectSummary, isHealthConnectPayload, mergeHealthDay, payloadZone } from "./health-connect";
 
 export type HealthDay = {
   steps?: number; activeKcal?: number; restingHr?: number; vo2max?: number;
@@ -40,6 +40,7 @@ export async function healthKeyRoute(path: string, request: Request, env: Notify
     const record = hash ? await env.TOKENS.get<KeyRecord>(`hkey:${hash}`, "json") : null;
     return [{ hasKey: !!record, createdAt: record?.createdAt ?? null }, 200];
   }
+  if (path === "/health/last") return [{ last: await env.TOKENS.get(`hlast:${uid}`, "json") }, 200];
   if (request.method !== "POST") return [{ error: "método inválido" }, 405];
   const old = await env.TOKENS.get(keyOfUser(uid));
   if (old) await env.TOKENS.delete(`hkey:${old}`);
@@ -439,18 +440,27 @@ export async function ingestHealth(request: Request, env: NotifyEnv): Promise<Re
  */
 async function ingestHealthConnect(env: NotifyEnv, record: KeyRecord, body: Record<string, unknown>, tz: string, size: number): Promise<Response> {
   const now = Date.now();
+  // What arrived, kept a week and shown in Configurações → Saúde do celular: how many records of each type, and the
+  // first two of the calorie and workout types (their times tell a day total from pieces).
   const counts = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, Array.isArray(v) ? v.length : v]));
-  await env.TOKENS.put(`hlast:${record.uid}`, JSON.stringify({ at: new Date(now).toISOString(), source: "health-connect", size, body: counts }), { expirationTtl: 7 * 86400 });
-  const days = healthConnectDays(body, tz);
-  const workouts = exerciseActivities(body, tz);
-  const workoutNote = workouts.length ? `\ntreinos da pulseira: ${workouts.map((w) => `${w.name} ${w.date.slice(8, 10)}/${w.date.slice(5, 7)}`).join(", ")}` : "";
-  if (!days.size && !workouts.length) return text(healthConnectSummary(days), 200);
+  const strip = (r: unknown) => { const { metadata, laps, segments, ...rest } = (r ?? {}) as Record<string, unknown>; void laps; void segments; return { ...rest, origin: (metadata as Record<string, unknown> | undefined)?.data_origin }; };
+  const samples = Object.fromEntries(["active_calories", "total_calories", "basal_metabolic_rate", "exercise"].filter((k) => Array.isArray(body[k])).map((k) => [k, (body[k] as unknown[]).slice(0, 2).map(strip)]));
+  await env.TOKENS.put(`hlast:${record.uid}`, JSON.stringify({ at: new Date(now).toISOString(), source: "health-connect", size, body: counts, samples }), { expirationTtl: 7 * 86400 });
+  if (!Object.values(body).some((v) => Array.isArray(v) && v.length)) return text(healthConnectSummary(new Map()), 200);
   let idToken: string;
   try {
     idToken = await userIdToken(env, record.refreshToken);
   } catch {
     return text("Sua sessão no forma expirou. Abra Configurações → Saúde do celular, gere uma nova chave e cole no HC Webhook.", 401);
   }
+  // The profile (sex, age, weight, height) for the calorie estimates when the band sends only totals.
+  const profile = (await readUserDocs(env, record.uid, record.refreshToken, ["forma.profile"], idToken))["forma.profile"] as Partial<Record<string, unknown>> | undefined;
+  const info: BodyInfo | null = profile && (profile.sex === "m" || profile.sex === "f") && Number(profile.age) > 0 && Number(profile.weight) > 0 && Number(profile.height) > 0
+    ? { sex: profile.sex, age: Number(profile.age), weightKg: Number(profile.weight), heightCm: Number(profile.height) } : null;
+  const days = healthConnectDays(body, tz, info);
+  const workouts = exerciseActivities(body, tz, info);
+  const workoutNote = workouts.length ? `\ntreinos da pulseira: ${workouts.map((w) => `${w.name} ${w.date.slice(8, 10)}/${w.date.slice(5, 7)}${w.kcal !== null ? ` ${w.kcal} kcal` : ""}`).join(", ")}` : "";
+  if (!days.size && !workouts.length) return text(healthConnectSummary(days), 200);
   const months = [...new Set([...days.keys()].map((d) => `forma.health.${d.slice(0, 7)}`))];
   const docs = await readUserDocs(env, record.uid, record.refreshToken, months, idToken);
   for (const docKey of months) {
