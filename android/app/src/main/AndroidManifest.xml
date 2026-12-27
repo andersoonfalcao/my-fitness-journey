@@ -17,6 +17,10 @@
     <uses-permission android:name="android.permission.health.READ_EXERCISE" />
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
+    <queries>
+        <package android:name="com.google.android.apps.youtube.music" />
+    </queries>
+
     <application android:label="forma" android:icon="@mipmap/ic_launcher" android:theme="@style/App" android:allowBackup="false">
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
 
@@ -47,6 +51,9 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </service>
+
+        <!-- While the site is open Chrome holds this service, so the app stays awake to answer it (Bridge). -->
+        <service android:name="androidx.browser.customtabs.PostMessageService" android:exported="true" />
 
         <!-- Chrome opens it to ask for the notifications permission; the library doesn't declare it, and without it the site waits forever. -->
         <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" />

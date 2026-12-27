@@ -21,6 +21,7 @@ import { registerServiceWorker } from "@/lib/offline";
 import { lockZoom } from "@/lib/viewport";
 import { captureInstallPrompt } from "@/lib/install";
 import { detectAndroidApp } from "@/lib/android-app";
+import { listenToApp } from "@/lib/android-bridge";
 import { Toaster } from "@/components/ui/sonner";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 
@@ -84,6 +85,8 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
     </div>
   );
 }
+
+listenToApp();
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({

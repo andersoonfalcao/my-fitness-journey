@@ -1,12 +1,27 @@
-"""Drives the debug app on a running emulator, with a fake band and a fake server. Usage: run.py forma.apk banda.apk outdir"""
+"""Drives the debug app on a running emulator, with a fake band and a fake server. Usage: run.py forma.apk banda.apk musica.apk outdir"""
 import http.server, json, re, subprocess, sys, threading, time, datetime
-app, band, out = sys.argv[1:4]
+app, band, player, out = sys.argv[1:5]
 status, got = 401, []
+page, orders = [], []  # what the app told the test page, and what the page should ask it
+
+# Stands in for the site (src/lib/android-bridge.ts): takes the channel, reports every message, sends what the test orders.
+PAGE = """<!DOCTYPE html><title>teste</title><h1>site de teste</h1><script>
+let port; const report = (m) => fetch('/pagina', { method: 'POST', body: m });
+addEventListener('message', (e) => { if (!e.ports[0]) return; port = e.ports[0]; report(JSON.stringify({ type: 'canal', origin: e.origin }));
+  port.onmessage = (m) => report(m.data); port.postMessage(JSON.stringify({ type: 'hello' })); });
+setInterval(async () => { const m = await (await fetch('/ordens')).text(); if (m && port) port.postMessage(m); }, 400);
+</script>""".encode()
 
 
 class Server(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        text = (orders.pop(0) if orders else "").encode() if self.path == "/ordens" else PAGE
+        self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(text))); self.end_headers(); self.wfile.write(text)
+
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/pagina":
+            page.append(body); self.send_response(204); self.end_headers(); return
         got.append((self.headers["Authorization"], body))
         text = ("forma recebeu: 8.000 passos" if status == 200 else "Chave não reconhecida").encode()
         self.send_response(status); self.send_header("Content-Length", str(len(text))); self.end_headers(); self.wfile.write(text)
@@ -56,7 +71,10 @@ wait("pulseira falsa gravou no Saúde Connect", lambda: "gravou" in adb("logcat"
 
 saude(); wait("tela pede a leitura", lambda: "Permitir a leitura" in screen()); shot("1-permitir")
 tap("Permitir a leitura")
-wait("o Saúde Connect abre o pedido", lambda: "app.forma" not in re.findall(r'package="([^"]+)"', screen())[:1]); time.sleep(2); shot("2-pedido")
+asking = lambda: "app.forma" not in re.findall(r'package="([^"]+)"', screen())[:1]
+# Right after the phone's first start Health Connect may close the request on its own; the screen then offers it again.
+if wait("o pedido abre, ou a tela oferece de novo", lambda: asking() or "Abrir as permissões" in screen()) and not asking(): time.sleep(10); tap("Permitir a leitura")
+wait("o Saúde Connect abre o pedido", asking); time.sleep(2); shot("2-pedido")
 adb("shell", "input", "keyevent", "BACK")
 for t in "STEPS DISTANCE ACTIVE_CALORIES_BURNED TOTAL_CALORIES_BURNED BASAL_METABOLIC_RATE SLEEP HEART_RATE RESTING_HEART_RATE HEART_RATE_VARIABILITY VO2_MAX EXERCISE HEALTH_DATA_IN_BACKGROUND".split():
     adb("shell", "pm", "grant", "app.forma", f"android.permission.health.READ_{t}")
@@ -91,7 +109,32 @@ assert "PERIODIC" in adb("shell", "dumpsys jobscheduler app.forma").upper()
 adb("shell", "cmd", "jobscheduler", "run", "-f", "app.forma", "1")
 wait("envia sozinho em segundo plano", lambda: len(got) > n)
 assert got[-1][1]["steps"], "segundo plano leu vazio"
-adb("shell", "am start -n app.forma/.MainActivity"); time.sleep(8); shot("6-app")
+
+# The site and the app talk, and the site controls the music. Chrome skips its first-run screens and trusts the test page.
+adb("install", "-r", player)
+adb("shell", "echo '_ --disable-fre --no-first-run --no-default-browser-check --disable-digital-asset-link-verification-for-url=http://localhost:8099' > /data/local/tmp/chrome-command-line")
+adb("shell", "am set-debug-app --persistent com.android.chrome"); adb("shell", "am force-stop com.android.chrome"); adb("shell", "am force-stop app.forma")
+adb("shell", "am start -n com.google.android.apps.youtube.music/fake.Player"); time.sleep(2)
+adb("shell", "am start -n app.forma/.MainActivity -a android.intent.action.VIEW -d http://localhost:8099/")
+wait("o site recebe o canal do app", lambda: any(m["type"] == "canal" for m in page), 90); print("    ", page[0])
+wait("o app responde ao site", lambda: any(m["type"] == "app" for m in page)); shot("6-app")
+music = lambda: next((m for m in reversed(page) if m["type"] == "music"), None)
+heard = lambda: (adb("logcat", "-d", "-s", "MusicaFalsa").strip().splitlines() or [""])[-1]
+order = lambda what: orders.append(json.dumps({"type": "music", "do": what}))
+order("start"); wait("sem conexão, o app diz só que o YouTube Music existe", lambda: music() and music()["installed"] and "title" not in music())
+order("pause"); wait("pausar sem permissão nenhuma", lambda: "música 0 pausada" in heard())
+order("play"); wait("tocar", lambda: "música 0 tocando" in heard())
+order("next"); wait("próxima", lambda: "música 1 tocando" in heard())
+order("previous"); wait("anterior", lambda: "música 0 tocando" in heard())
+time.sleep(35)
+order("state"); time.sleep(1)  # the app must still be awake behind Chrome, and tries to connect again
+order("next"); wait("ainda responde meio minuto depois", lambda: "música 1 tocando" in heard())
+adb("shell", "am start -n com.google.android.apps.youtube.music/fake.Player --ez aceita true"); time.sleep(31)
+adb("shell", "am start -n app.forma/.MainActivity -a android.intent.action.VIEW -d http://localhost:8099/"); time.sleep(6)
+order("start"); m = wait("quando ele aceita a conexão, vem a música", lambda: music() and music().get("title") and music())
+assert m["title"] == "Música 1" and m["artist"] == "Artista de teste" and m["playing"] and m["durationMs"] == 214000, m
+assert any(str(x.get("image")).startswith("data:image/jpeg;base64,") for x in page), "sem capa"
+order("next"); wait("a troca chega sozinha ao site", lambda: music().get("title") == "Música 2")
 
 # Chrome asks for the notifications permission through this screen; adb needs root to open it from outside.
 adb("root"); adb("wait-for-device"); adb("logcat", "-c")

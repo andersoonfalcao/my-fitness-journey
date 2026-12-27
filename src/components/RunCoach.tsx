@@ -17,9 +17,11 @@ import {
   type Paces, type RunGoalId, type RunMatch, type RunPlanConfig, type RunSegment, type RunWeek, type RunWorkout, type Zone,
 } from "@/lib/running";
 import { MobilityButton } from "@/components/MobilityPlayer";
-import { AutoPlaylistRow, SpotifyBar, startWorkoutMusic } from "@/components/SpotifyPlayer";
+import { AutoPlaylistRow, startWorkoutMusic } from "@/components/SpotifyPlayer";
+import { MusicBar } from "@/components/YouTubeMusic";
 import { StravaActivityDialog } from "@/components/StravaActivityDialog";
 import { SPOTIFY_KEY, type SpotifyAuth } from "@/lib/spotify";
+import { useMusicApp } from "@/lib/youtube-music";
 import { stravaKey, syncStrava, type StravaActivity } from "@/lib/strava";
 import { today, useLocal } from "@/lib/store";
 import { speak, unlockVoice } from "@/lib/voice";
@@ -772,6 +774,7 @@ function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }
   useWakeLock(running);
 
   const [spotify] = useLocal<SpotifyAuth | null>(SPOTIFY_KEY, null);
+  const { app: musicApp } = useMusicApp();
   const seg: RunSegment | undefined = segments[index];
   // All steps run; the workout itself only ends when the person taps "Concluir treino".
   const done = index >= segments.length;
@@ -976,7 +979,7 @@ function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }
     const at = Date.now();
     setResumedAt(at);
     setNow(at);
-    if (total === 0) { cue(seg); startWorkoutMusic(uid, "run"); }
+    if (total === 0) { cue(seg); if (musicApp === "spotify") startWorkoutMusic(uid, "run"); }
   }
 
   const remaining = seg ? (seg.seconds ? `${clock(Math.max(0, seg.seconds - elapsed))}` : seg.meters ? distanceLeft(seg.meters - meters) : "") : "";
@@ -990,8 +993,8 @@ function GuidedRun({ workout, paces, vdot, initial, onClose, onFinish, onPaces }
         {total > 0 && !concluded && <span className="type-number shrink-0 text-lg tabular-nums">{clock(total)}</span>}
       </div>
       {/* Music: the same Spotify remote as the gym workout (plays in the Spotify app); a link to connect it otherwise. */}
-      {spotify?.refresh ? (
-        <SpotifyBar className="mx-4" />
+      {spotify?.refresh || musicApp === "youtube" ? (
+        <MusicBar className="mx-4" />
       ) : (
         <Link to="/configuracoes" className="mx-4 flex min-h-11 items-center gap-2 rounded-2xl bg-muted px-3 text-sm text-muted-foreground">
           <Music className="h-4 w-4 shrink-0" aria-hidden /> Conecte o Spotify em Configurações para controlar a música aqui

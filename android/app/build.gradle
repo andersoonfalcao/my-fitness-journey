@@ -7,14 +7,18 @@ android {
         applicationId "app.forma"
         minSdk 34 // Health Connect is part of Android from 14 on
         targetSdk 36
-        versionCode((findProperty("versionCode") ?: "2").toInteger())
-        versionName((findProperty("versionName") ?: "0.2").toString())
+        versionCode((findProperty("versionCode") ?: "3").toInteger())
+        versionName((findProperty("versionName") ?: "0.3").toString())
         buildConfigField "String", "INGEST", "\"https://forma-strava.newave.workers.dev/health/ingest\""
+        buildConfigField "String", "SITE", "\"https://apptreino.web.app\""
     }
     buildFeatures { buildConfig true }
     buildTypes {
         // The emulator test points the sends at a server on the test machine.
-        debug { buildConfigField "String", "INGEST", "\"http://localhost:8099/health/ingest\"" }
+        debug {
+            buildConfigField "String", "INGEST", "\"http://localhost:8099/health/ingest\""
+            buildConfigField "String", "SITE", "\"http://localhost:8099\""
+        }
         release { minifyEnabled false } // signed outside the repository, which is public
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
