@@ -3,6 +3,7 @@ import { Check, Copy, HeartPulse, KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { today, useLocal } from "@/lib/store";
+import { appUrl, useAndroidApp } from "@/lib/android-app";
 import { createHealthKey, DEFAULT_STEPS_GOAL, HC_WEBHOOK_RELEASES, HEALTH_INGEST_URL, healthLast, healthStatus, type HealthLast, isIos, revokeHealthKey, STEPS_GOAL_KEY, useLastHealthSend } from "@/lib/health";
 
 type Phone = "android" | "iphone";
@@ -12,15 +13,18 @@ type Phone = "android" | "iphone";
  * app) is the default; an iPhone opens on the Shortcut steps. Both use the same key and address.
  */
 export function HealthPanel() {
+  // Inside the Android app the phone reads Health Connect itself: no key to copy.
+  const native = useAndroidApp();
+  return native ? <NativeHealth /> : <KeyHealth />;
+}
+
+function KeyHealth() {
   const [phone, setPhone] = useState<Phone>("android");
   useEffect(() => { if (isIos()) setPhone("iphone"); }, []);
   const [status, setStatus] = useState<{ hasKey: boolean } | null>(null);
   const [key, setKey] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const last = useLastHealthSend(today());
-  const [stepsGoal, setStepsGoal] = useLocal<number>(STEPS_GOAL_KEY, DEFAULT_STEPS_GOAL);
-  // Typed freely and saved on leaving the field, so clearing it to type a new number doesn't fight back.
-  const [stepsDraft, setStepsDraft] = useState<string | null>(null);
 
   useEffect(() => {
     healthStatus().then(setStatus, () => setStatus({ hasKey: false }));
@@ -84,16 +88,7 @@ export function HealthPanel() {
         </Button>
       )}
 
-      <label className="flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-muted/60 px-4 py-3">
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold">Meta de passos por dia</span>
-          <span className="block text-xs text-muted-foreground">Aparece no quadro da Mi Band, na tela Hoje</span>
-        </span>
-        <input type="number" inputMode="numeric" min={1000} max={50000} step={500} value={stepsDraft ?? stepsGoal}
-          onChange={(e) => setStepsDraft(e.target.value)}
-          onBlur={() => { const n = Number(stepsDraft); if (stepsDraft !== null && n >= 1000 && n <= 50000) setStepsGoal(Math.round(n)); setStepsDraft(null); }}
-          className="w-28 rounded-xl border border-input bg-card px-3 py-2 text-center tabular-nums" />
-      </label>
+      <StepsGoal />
 
       <div role="radiogroup" aria-label="Seu celular" className="grid grid-cols-2 gap-1 rounded-full bg-muted p-1 text-sm font-semibold">
         {([["android", "Android"], ["iphone", "iPhone"]] as const).map(([id, label]) => (
@@ -109,6 +104,46 @@ export function HealthPanel() {
           Desligar a chave
         </button>
       )}
+    </section>
+  );
+}
+
+function StepsGoal() {
+  const [stepsGoal, setStepsGoal] = useLocal<number>(STEPS_GOAL_KEY, DEFAULT_STEPS_GOAL);
+  // Typed freely and saved on leaving the field, so clearing it to type a new number doesn't fight back.
+  const [stepsDraft, setStepsDraft] = useState<string | null>(null);
+  return (
+    <label className="flex min-h-14 items-center justify-between gap-3 rounded-2xl bg-muted/60 px-4 py-3">
+      <span className="min-w-0">
+        <span className="block text-sm font-semibold">Meta de passos por dia</span>
+        <span className="block text-xs text-muted-foreground">Aparece no quadro da Mi Band, na tela Hoje</span>
+      </span>
+      <input type="number" inputMode="numeric" min={1000} max={50000} step={500} value={stepsDraft ?? stepsGoal}
+        onChange={(e) => setStepsDraft(e.target.value)}
+        onBlur={() => { const n = Number(stepsDraft); if (stepsDraft !== null && n >= 1000 && n <= 50000) setStepsGoal(Math.round(n)); setStepsDraft(null); }}
+        className="w-28 rounded-xl border border-input bg-card px-3 py-2 text-center tabular-nums" />
+    </label>
+  );
+}
+
+/** Inside the Android app: its own screen asks for the permissions, shows the last send and sends on demand. */
+function NativeHealth() {
+  const last = useLastHealthSend(today());
+  return (
+    <section className="space-y-4 rounded-2xl surface-card p-6">
+      <div className="flex items-start gap-3">
+        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent"><HeartPulse className="h-5 w-5" /></span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-xl font-bold">Mi Band</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">O forma lê direto do Saúde Connect o que o Mi Fitness grava: sono, passos, calorias, batimentos e treinos.</p>
+          {last > 0 && <p className="mt-1 text-xs font-semibold">Último envio: {new Date(last).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</p>}
+        </div>
+      </div>
+      <Button asChild className="min-h-11 w-full rounded-full bg-accent text-accent-foreground hover:bg-accent/90">
+        <a href={appUrl("saude")}>{last > 0 ? "Ver ou enviar agora" : "Ligar a Mi Band"}</a>
+      </Button>
+      <StepsGoal />
+      <LastSend />
     </section>
   );
 }

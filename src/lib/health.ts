@@ -145,6 +145,9 @@ export const healthStatus = () => call<{ hasKey: boolean; createdAt: number | nu
 /** A new personal key for the Shortcut (the previous one stops working). Shown once. */
 export const createHealthKey = () => call<{ key: string }>("/health/key", { refreshToken: auth().currentUser?.refreshToken });
 
+/** Accepts the key the Android app made on this phone, for the signed-in account (the previous key stops working). */
+export const linkHealthKey = (key: string) => call<{ key: string }>("/health/key", { refreshToken: auth().currentUser?.refreshToken, key });
+
 export const revokeHealthKey = () => call<{ ok: boolean }>("/health/revoke", {});
 
 /** Android phone (the Poco X8 Pro Max): Health Connect data comes through the HC Webhook app. */

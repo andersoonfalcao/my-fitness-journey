@@ -1,0 +1,15 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls",
+      "delegate_permission/common.use_as_origin"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.forma",
+      "sha256_cert_fingerprints": [
+        "F8:29:1F:7C:31:02:7B:05:09:0C:6B:78:BD:01:5C:BE:3D:21:09:2B:20:CF:D3:08:A1:FC:86:5A:87:2E:8D:F0"
+      ]
+    }
+  }
+]
