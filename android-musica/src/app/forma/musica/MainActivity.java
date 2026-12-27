@@ -1,6 +1,7 @@
 package app.forma.musica;
 
 import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.ComponentName;
@@ -116,10 +117,7 @@ public class MainActivity extends Activity {
     }
 
     private boolean hasAccess() {
-        String on = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
-        if (on == null) return false;
-        for (String name : on.split(":")) if (access.equals(ComponentName.unflattenFromString(name))) return true;
-        return false;
+        return getSystemService(NotificationManager.class).isNotificationListenerAccessGranted(access);
     }
 
     private void reload() {

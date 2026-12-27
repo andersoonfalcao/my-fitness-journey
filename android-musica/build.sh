@@ -13,9 +13,9 @@ cd "${APP_DIR:-$(dirname "$0")}"
 b=$(mktemp -d); trap 'rm -rf "$b"' EXIT
 mkdir -p "$b/gen" "$b/classes" "$b/dex"
 aapt package -f -M AndroidManifest.xml -S res -I /usr/share/java/com.android.android-23.jar -J "$b/gen" -F "$b/app.apk" \
-  --min-sdk-version 26 --target-sdk-version 35 --version-code "${VERSION_CODE:-1}" --version-name "${VERSION_NAME:-0.1}"
+  --min-sdk-version 27 --target-sdk-version 35 --version-code "${VERSION_CODE:-1}" --version-name "${VERSION_NAME:-0.1}"
 javac -nowarn --release 17 -cp "$ANDROID_JAR" -d "$b/classes" $(find src "$b/gen" -name '*.java')
-java -cp "$R8_JAR" com.android.tools.r8.D8 --release --min-api 26 --lib "$ANDROID_JAR" --output "$b/dex" $(find "$b/classes" -name '*.class')
+java -cp "$R8_JAR" com.android.tools.r8.D8 --release --min-api 27 --lib "$ANDROID_JAR" --output "$b/dex" $(find "$b/classes" -name '*.class')
 (cd "$b/dex" && aapt add "$b/app.apk" classes.dex > /dev/null)
 zipalign -f -p 4 "$b/app.apk" "$out"
 apksigner sign --ks "$KEYSTORE" --ks-pass env:KEYSTORE_PASS "$out"
