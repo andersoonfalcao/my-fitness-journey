@@ -75,7 +75,7 @@ public class HealthActivity extends Activity {
         } else {
             int off = missing().size();
             title.setText("Mi Band ligada");
-            text.setText("Último envio " + DateUtils.getRelativeTimeSpanString(store.lastAt(), System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS) + "."
+            text.setText("Último envio " + ago(store.lastAt()) + "."
                 + (mayBackground() ? " O forma envia sozinho durante o dia." : " Sem a leitura em segundo plano, só envia quando você abre o forma.")
                 + (off > 0 ? " " + (off == 1 ? "1 tipo de dado está" : off + " tipos de dados estão") + " sem permissão." : ""));
             action(main, "Enviar agora", this::sync);
@@ -171,4 +171,9 @@ public class HealthActivity extends Activity {
     private void action(Button b, String label, Runnable r) { b.setText(label); b.setOnClickListener(v -> r.run()); }
 
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    private static String ago(long at) {
+        long now = System.currentTimeMillis();
+        return now - at < DateUtils.MINUTE_IN_MILLIS ? "agora mesmo" : DateUtils.getRelativeTimeSpanString(at, now, DateUtils.MINUTE_IN_MILLIS).toString().toLowerCase();
+    }
 }

@@ -92,4 +92,9 @@ adb("shell", "cmd", "jobscheduler", "run", "-f", "app.forma", "1")
 wait("envia sozinho em segundo plano", lambda: len(got) > n)
 assert got[-1][1]["steps"], "segundo plano leu vazio"
 adb("shell", "am start -n app.forma/.MainActivity"); time.sleep(8); shot("6-app")
+
+# Chrome asks for the notifications permission through this screen; adb needs root to open it from outside.
+adb("root"); adb("wait-for-device"); adb("logcat", "-c")
+adb("shell", "am start -n app.forma/com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity")
+wait("a tela que pede as notificações existe", lambda: "no channel name" in adb("logcat", "-d", "-s", "Notifications"))
 print("TUDO CERTO")

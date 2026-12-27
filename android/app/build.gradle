@@ -7,8 +7,8 @@ android {
         applicationId "app.forma"
         minSdk 34 // Health Connect is part of Android from 14 on
         targetSdk 36
-        versionCode((findProperty("versionCode") ?: "1").toInteger())
-        versionName((findProperty("versionName") ?: "0.1").toString())
+        versionCode((findProperty("versionCode") ?: "2").toInteger())
+        versionName((findProperty("versionName") ?: "0.2").toString())
         buildConfigField "String", "INGEST", "\"https://forma-strava.newave.workers.dev/health/ingest\""
     }
     buildFeatures { buildConfig true }

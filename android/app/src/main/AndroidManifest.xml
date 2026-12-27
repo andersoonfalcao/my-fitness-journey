@@ -48,6 +48,9 @@
             </intent-filter>
         </service>
 
+        <!-- Chrome opens it to ask for the notifications permission; the library doesn't declare it, and without it the site waits forever. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" />
+
         <!-- Opened by the site (forma://saude) and from Health Connect. It takes nothing from who opens it. -->
         <activity android:name=".HealthActivity" android:exported="true" android:launchMode="singleTask" android:label="Mi Band no forma">
             <intent-filter>
