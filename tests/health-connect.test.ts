@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { healthConnectDays, healthConnectSummary, isHealthConnectPayload, mergeHealthDay, payloadZone } from "../strava-worker/src/health-connect";
+import { dayChecks, healthConnectDays, healthConnectSummary, isHealthConnectPayload, mergeHealthDay, payloadZone } from "../strava-worker/src/health-connect";
 
 const TZ = "America/Fortaleza"; // UTC−3
 
@@ -69,6 +69,37 @@ describe("Health Connect payload", () => {
   test("written resting heart rate wins over the readings", () => {
     const days = healthConnectDays({ ...payload, resting_heart_rate: [{ bpm: 58, time: "2026-12-18T06:00:00-03:00" }] }, TZ);
     expect(days.get("2026-12-18")?.restingHr).toBe(58);
+  });
+
+  test("batimento só do treino não vira repouso, e o valor errado já salvo sai", () => {
+    const at = (h: number, m: number) => `2026-12-26T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00-03:00`;
+    const workout = Array.from({ length: 60 }, (_, m) => ({ time: at(18, m), avg: 95 + (m % 40) }));
+    const cooling = Array.from({ length: 20 }, (_, m) => ({ time: at(19, m), avg: 92 }));
+    const exercise = [{ type: "strength_training", start_time: at(18, 0), end_time: at(19, 0), duration_seconds: 3600 }];
+    const app = { app_version: "forma 0.1", exercise };
+    const only = healthConnectDays({ ...app, heart_rate: [...workout, ...cooling] }, TZ).get("2026-12-26")!;
+    expect(only.restingHr).toBeUndefined();
+    const saved = { steps: 100, restingHr: 95, at: 1 };
+    expect(mergeHealthDay(saved, only, Date.parse(at(22, 0)))).not.toHaveProperty("restingHr");
+    // HC Webhook sends pieces of the day: what was saved may come from readings that are not here.
+    const piece = healthConnectDays({ ...app, app_version: "1.9.30", heart_rate: workout }, TZ).get("2026-12-26");
+    expect(mergeHealthDay(saved, piece ?? {}, Date.parse(at(22, 0))).restingHr).toBe(95);
+    // With the night's readings too, the rest is theirs.
+    const night = Array.from({ length: 48 }, (_, i) => ({ time: at(Math.floor(i / 12), (i % 12) * 5), avg: 56 }));
+    expect(healthConnectDays({ ...app, heart_rate: [...workout, ...night] }, TZ).get("2026-12-26")?.restingHr).toBe(56);
+  });
+
+  test("mostra de onde saiu a conta de cada dia", () => {
+    const [d] = dayChecks({
+      app_version: "forma 0.1",
+      total_calories: [
+        { calories: 30, start_time: "2026-12-26T10:00:00-03:00", end_time: "2026-12-26T10:30:00-03:00" },
+        { calories: 60, start_time: "2026-12-26T11:00:00-03:00", end_time: "2026-12-26T11:30:00-03:00" },
+        { calories: 3800, start_time: "2026-12-26T00:00:00-03:00", end_time: "2026-12-27T00:00:00-03:00" },
+      ],
+      heart_rate: [{ time: "2026-12-26T18:00:00-03:00", avg: 95 }, { time: "2026-12-26T18:01:00-03:00", avg: 99 }],
+    }, TZ, { sex: "m", age: 32, weightKg: 82, heightCm: 178 });
+    expect(d).toEqual({ day: "2026-12-26", active: null, total: 3800, basal: 1778, pieces: 2, piecesKcal: 90, piecesMin: 60, heart: 2, heartHours: 1 });
   });
 
   test("merges with what was saved", () => {

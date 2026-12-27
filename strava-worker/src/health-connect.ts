@@ -48,7 +48,10 @@ const localHour = (t: number, tz: string) => {
 const nightOf = (t: number, tz: string) => localDate(t + 12 * 3600_000, tz);
 
 /** What one payload brings for each day. `partial` names the totals that cover only part of their day. */
-export type HcDay = Partial<HealthDay> & { partial?: ("steps" | "distanceM" | "activeKcal")[]; hrvKind?: "rmssd" };
+export type HcDay = Partial<HealthDay> & { partial?: ("steps" | "distanceM" | "activeKcal")[]; hrvKind?: "rmssd"; dropRestingHr?: true };
+
+/** The Android app reads whole days every time; HC Webhook sends only what is new since its last send. */
+const readsWholeDays = (body: Rec) => /^forma\b/.test(String(body.app_version ?? ""));
 
 /** Daily totals (steps, distance, kcal): summed per local day; partial when not one record from local midnight. */
 function dailyTotals(records: Rec[], field: string, tz: string) {
@@ -111,21 +114,33 @@ function sleepByNight(sessions: Rec[], tz: string) {
   return out;
 }
 
-/** Resting heart rate per day: the mean of the lowest tenth of that day's readings (at least 10 readings). */
-function restingByDay(samples: Rec[], tz: string) {
-  const days = new Map<string, number[]>();
+/** Minutes after a workout during which the heart is still coming down. */
+const RECOVERY_MS = 30 * 60_000;
+
+/**
+ * Resting heart rate per day: the mean of the lowest tenth of the readings taken away from workouts. Null when the
+ * day has readings but not enough at rest (at least 10, over 3 different hours): on some days Mi Fitness writes only
+ * the workout's heart rate, and its lowest tenth (95 bpm on 2026-12-26) is not a resting rate.
+ */
+function restingByDay(samples: Rec[], workouts: Rec[], tz: string) {
+  const busy = workouts.map((w) => [ms(w.start_time), ms(w.end_time) + RECOVERY_MS] as const);
+  const days = new Map<string, { bpm: number[]; hours: Set<number> }>();
   for (const s of samples) {
     const t = ms(s.time);
     // N-minute buckets carry their mean in avg (and bpm); full samples only bpm.
     const bpm = num(s.avg ?? s.bpm);
     if (Number.isNaN(t) || !(bpm >= 30 && bpm <= 220)) continue;
     const day = localDate(t, tz);
-    days.set(day, [...(days.get(day) ?? []), bpm]);
+    const cur = days.get(day) ?? { bpm: [], hours: new Set<number>() };
+    days.set(day, cur);
+    if (busy.some(([a, b]) => t >= a && t < b)) continue;
+    cur.bpm.push(bpm);
+    cur.hours.add(Math.floor(t / 3600_000));
   }
-  const out = new Map<string, number>();
-  for (const [day, list] of days) {
-    if (list.length < 10) continue;
-    const low = list.sort((a, b) => a - b).slice(0, Math.max(5, Math.round(list.length / 10)));
+  const out = new Map<string, number | null>();
+  for (const [day, { bpm, hours }] of days) {
+    if (bpm.length < 10 || hours.size < 3) { out.set(day, null); continue; }
+    const low = bpm.sort((a, b) => a - b).slice(0, Math.max(5, Math.round(bpm.length / 10)));
     out.set(day, Math.round(low.reduce((s, n) => s + n, 0) / low.length));
   }
   return out;
@@ -179,6 +194,38 @@ function activeFromTotal(body: Rec, tz: string, basal: number | null) {
   return out;
 }
 
+/** What the calories and the resting rate of a day were worked out from, shown in Configurações to check them. */
+export type DayCheck = { day: string; active: number | null; total: number | null; basal: number | null; pieces: number; piecesKcal: number; piecesMin: number; heart: number; heartHours: number };
+
+export function dayChecks(body: Rec, tz: string, info: BodyInfo | null): DayCheck[] {
+  const basal = basalPerDay(body, info);
+  const days = new Map<string, DayCheck & { hours: Set<number> }>();
+  const at = (t: number) => {
+    const day = localDate(t, tz);
+    const cur = days.get(day) ?? { day, active: null, total: null, basal: basal === null ? null : Math.round(basal), pieces: 0, piecesKcal: 0, piecesMin: 0, heart: 0, heartHours: 0, hours: new Set<number>() };
+    days.set(day, cur);
+    return cur;
+  };
+  for (const [d, t] of dailyTotals(arr(body.active_calories), "calories", tz)) at(Date.parse(`${d}T12:00:00Z`)).active = Math.round(t.total);
+  for (const r of arr(body.total_calories)) {
+    const [start, end, kcal] = [ms(r.start_time), ms(r.end_time), num(r.calories)];
+    if (!(end > start) || !(kcal >= 0)) continue;
+    const day = at(start);
+    if (localHour(start, tz) === 0) { day.total = Math.round(kcal); continue; }
+    day.pieces++;
+    day.piecesKcal += kcal;
+    day.piecesMin += (end - start) / 60_000;
+  }
+  for (const s of arr(body.heart_rate)) {
+    const t = ms(s.time);
+    if (Number.isNaN(t)) continue;
+    const day = at(t);
+    day.heart++;
+    day.hours.add(Math.floor(t / 3600_000));
+  }
+  return [...days.values()].sort((a, b) => b.day.localeCompare(a.day)).map(({ hours, ...d }) => ({ ...d, piecesKcal: Math.round(d.piecesKcal), piecesMin: Math.round(d.piecesMin), heartHours: hours.size }));
+}
+
 /** Every day the payload has something for, with what it brings. */
 export function healthConnectDays(body: Rec, tz: string, info: BodyInfo | null = null): Map<string, HcDay> {
   const days = new Map<string, HcDay>();
@@ -206,7 +253,12 @@ export function healthConnectDays(body: Rec, tz: string, info: BodyInfo | null =
     const bpm = num(r.bpm);
     if (!Number.isNaN(t) && bpm >= 30 && bpm <= 150) written.set(localDate(t, tz), Math.round(bpm));
   }
-  for (const [d, bpm] of restingByDay(arr(body.heart_rate), tz)) if (!written.has(d)) at(d).restingHr = bpm;
+  for (const [d, bpm] of restingByDay(arr(body.heart_rate), arr(body.exercise), tz)) {
+    if (written.has(d)) continue;
+    if (bpm !== null) at(d).restingHr = bpm;
+    // Every reading of the day is here and none is at rest: a rate saved before came from a workout.
+    else if (readsWholeDays(body)) at(d).dropRestingHr = true;
+  }
   for (const [d, bpm] of written) at(d).restingHr = bpm;
   for (const [d, hrv] of hrvByNight(arr(body.heart_rate_variability), tz)) Object.assign(at(d), { hrv, hrvKind: "rmssd" as const });
   for (const r of arr(body.vo2_max).sort((a, b) => ms(a.time) - ms(b.time))) {
@@ -232,6 +284,7 @@ export function mergeHealthDay(saved: HealthDay | undefined, add: HcDay, now: nu
     if (k === "distanceM") next.distanceEst = false;
   }
   if (fields.restingHr !== undefined) next.restingHr = saved?.restingHr !== undefined && saved.at > now - 36 * 3600_000 ? Math.min(saved.restingHr, fields.restingHr) : fields.restingHr;
+  else if (fields.dropRestingHr) delete next.restingHr;
   if (fields.hrv !== undefined) Object.assign(next, { hrv: fields.hrv, hrvKind: fields.hrvKind });
   if (fields.vo2max !== undefined) next.vo2max = fields.vo2max;
   if (fields.sleepMin !== undefined && !saved?.sleepManual) {
