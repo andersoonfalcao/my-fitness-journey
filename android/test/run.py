@@ -65,18 +65,27 @@ def tap(text):
 saude = lambda: adb("shell", "am start -a android.intent.action.VIEW -d forma://saude")
 adb("install", "-r", app); adb("install", "-r", band); adb("reverse", "tcp:8099", "tcp:8099")
 adb("shell", "setprop persist.sys.timezone America/Fortaleza", check=False)
-# Health Connect leaves the first requests of a freshly started phone unanswered: ask again until it is up. The
-# permissions go again too: they put the app among Health Connect's sources, and day totals leave out any other app.
+# Health Connect leaves the first requests of a freshly started phone unanswered: ask again until it is up.
+for t in "STEPS TOTAL_CALORIES_BURNED SLEEP HEART_RATE EXERCISE".split(): adb("shell", "pm", "grant", "com.mi.health", f"android.permission.health.WRITE_{t}")
 wrote = lambda: "gravou" in adb("logcat", "-d", "-s", "Banda")
 for _ in range(9):
-    adb("shell", "am force-stop com.mi.health")
-    for do in ("revoke", "grant"):
-        for t in "STEPS TOTAL_CALORIES_BURNED SLEEP HEART_RATE EXERCISE".split(): adb("shell", "pm", do, "com.mi.health", f"android.permission.health.WRITE_{t}")
-    time.sleep(3); adb("shell", "am start -n com.mi.health/fake.Band")
+    adb("shell", "am force-stop com.mi.health"); adb("shell", "am start -n com.mi.health/fake.Band")
     end = time.time() + 20
     while time.time() < end and not wrote(): time.sleep(1)
     if wrote(): break
 wait("pulseira falsa gravou no Saúde Connect", wrote)
+
+# Day totals count only the apps on Health Connect's list of sources. Someone allowing the band on Health Connect's own
+# screen puts it there; a permission given by adb doesn't, so the test writes the list (1 = activity) with Android stopped.
+adb("root"); time.sleep(5); adb("wait-for-device")
+db = adb("shell", "find /data/misc_ce /data/system_ce -name healthconnect.db | head -1", check=False).strip()
+sql = lambda q: adb("shell", f'sqlite3 {db} "{q}"').strip()
+adb("shell", "setprop sys.boot_completed 0; stop"); time.sleep(5)
+sql("insert or replace into health_data_category_priority_table (health_data_category, app_id_priority_order) select 1, row_id from application_info_table where package_name = 'com.mi.health'")
+adb("shell", f"chown $(stat -c %u:%g $(dirname {db})) {db}*; restorecon {db}*; start")
+wait("o Android volta com a pulseira na lista de fontes", lambda: adb("shell", "getprop sys.boot_completed", check=False).strip() == "1", 240)
+time.sleep(40); adb("shell", "input", "keyevent", "82"); adb("reverse", "tcp:8099", "tcp:8099")
+print("fontes:", sql("select * from health_data_category_priority_table"), flush=True)
 
 saude(); wait("tela pede a leitura", lambda: "Permitir a leitura" in screen()); shot("1-permitir")
 tap("Permitir a leitura")
@@ -108,16 +117,6 @@ assert auth == f"Bearer {key}", auth
 json.dump(body, open(f"{out}/envio.json", "w"), indent=1)
 y = (datetime.datetime.fromisoformat(body["timestamp"]) - datetime.timedelta(days=1)).date().isoformat()
 day = lambda k: [r for r in body[k] if r["start_time"].startswith(y + "T00:00")]
-if not day("steps"):  # tells a late Health Connect (a later send has the total) from sources it leaves out of the totals
-    print("sem passos:", {k: len(v) for k, v in body.items() if isinstance(v, list)}, y, adb("shell", "date"), flush=True)
-    adb("root", check=False); time.sleep(5); adb("wait-for-device"); adb("reverse", "tcp:8099", "tcp:8099")
-    db = adb("shell", "find /data/misc_ce /data/system_ce -name healthconnect.db 2>/dev/null | head -1", check=False).strip()
-    for q in ("select * from health_data_category_priority_table", "select row_id, package_name from application_info_table", "select count(*), min(local_date), max(local_date) from steps_record_table"):
-        print(q, "->", adb("shell", f"sqlite3 {db} '{q}' 2>&1", check=False).strip(), flush=True)
-    for i in range(4):
-        time.sleep(15); adb("shell", "input", "keyevent", "HOME"); got.clear(); saude(); wait("envia de novo", lambda: got); body = got[-1][1]
-        print("passos no novo envio:", body["steps"], flush=True)
-        if day("steps"): break
 assert [r["count"] for r in day("steps")] == [8000], body["steps"]
 assert len(day("total_calories")) == 1 and len(body["total_calories"]) >= 23, body["total_calories"][:3]
 s = body["sleep"][0]; assert [x["stage"] for x in s["stages"]] == ["light", "awake", "deep"] and s["metadata"]["data_origin"] == "com.mi.health", s
