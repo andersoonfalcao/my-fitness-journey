@@ -84,7 +84,9 @@ wait("o Saúde Connect abre o pedido", asking); time.sleep(2); shot("2-pedido")
 adb("shell", "input", "keyevent", "BACK")
 for t in "STEPS DISTANCE ACTIVE_CALORIES_BURNED TOTAL_CALORIES_BURNED BASAL_METABOLIC_RATE SLEEP HEART_RATE RESTING_HEART_RATE HEART_RATE_VARIABILITY VO2_MAX EXERCISE HEALTH_DATA_IN_BACKGROUND".split():
     adb("shell", "pm", "grant", "app.forma", f"android.permission.health.READ_{t}")
-adb("shell", "am", "force-stop", "app.forma"); saude()
+# The first request opens Health Connect's welcome screen, which Back doesn't always leave.
+for p in ("com.google.android.healthconnect.controller", "app.forma"): adb("shell", "am", "force-stop", p)
+adb("shell", "input", "keyevent", "HOME"); time.sleep(2); saude()
 wait("pede para confirmar a conta", lambda: "Abrir o forma e confirmar" in screen()); shot("3-confirmar")
 assert not got, "enviou antes de ligar"
 
