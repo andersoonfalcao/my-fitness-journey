@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#f4f5f6</color>
+    <color name="bg_dark">#0c0e10</color>
+    <color name="page">#f4f5f6</color>
+    <color name="card">#ffffff</color>
+    <color name="ink">#121518</color>
+    <color name="muted">#555d66</color>
+    <color name="action">#161616</color>
+    <color name="on_action">#d8ff3e</color>
+    <color name="icon_bg">#0c0e10</color>
+    <bool name="light_bars">true</bool>
+    <string name="asset_statements">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://apptreino.web.app\"}}]</string>
+    <style name="App" parent="@android:style/Theme.DeviceDefault.DayNight">
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowBackground">@color/page</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:windowLightNavigationBar">@bool/light_bars</item>
+    </style>
+    <style name="Splash" parent="App">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+</resources>

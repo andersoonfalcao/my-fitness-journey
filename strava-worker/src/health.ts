@@ -30,6 +30,7 @@ const BAND_STRIDE_M = 0.566;
 
 type KeyRecord ={ uid: string; refreshToken: string; createdAt: number };
 const sha = async (text: string) => b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
+const KEY_FORMAT = /^[A-Za-z0-9_-]{32}$/;
 const keyOfUser = (uid: string) => `hkeyof:${uid}`;
 
 /** Routes under /health/ for a signed-in user (the app): make, check or revoke the personal key. */
@@ -42,6 +43,12 @@ export async function healthKeyRoute(path: string, request: Request, env: Notify
   }
   if (path === "/health/last") return [{ last: await env.TOKENS.get(`hlast:${uid}`, "json") }, 200];
   if (request.method !== "POST") return [{ error: "método inválido" }, 405];
+  // The Android app makes its own key and the site registers it here, so the key never travels back to the phone.
+  const body = (await request.json().catch(() => ({}))) as { refreshToken?: unknown; key?: unknown };
+  if (path === "/health/key") {
+    if (typeof body.refreshToken !== "string") return [{ error: "sessão inválida" }, 400];
+    if (body.key !== undefined && (typeof body.key !== "string" || !KEY_FORMAT.test(body.key))) return [{ error: "chave inválida" }, 400];
+  }
   const old = await env.TOKENS.get(keyOfUser(uid));
   if (old) await env.TOKENS.delete(`hkey:${old}`);
   if (path === "/health/revoke") {
@@ -49,12 +56,10 @@ export async function healthKeyRoute(path: string, request: Request, env: Notify
     return [{ ok: true }, 200];
   }
   if (path === "/health/key") {
-    const body = (await request.json().catch(() => ({}))) as { refreshToken?: unknown };
-    if (typeof body.refreshToken !== "string") return [{ error: "sessão inválida" }, 400];
     // The key is shown once; only its hash is kept.
-    const key = b64url(crypto.getRandomValues(new Uint8Array(24)));
+    const key = (body.key as string | undefined) ?? b64url(crypto.getRandomValues(new Uint8Array(24)));
     const hash = await sha(key);
-    await env.TOKENS.put(`hkey:${hash}`, JSON.stringify({ uid, refreshToken: body.refreshToken, createdAt: Date.now() } satisfies KeyRecord));
+    await env.TOKENS.put(`hkey:${hash}`, JSON.stringify({ uid, refreshToken: body.refreshToken as string, createdAt: Date.now() } satisfies KeyRecord));
     await env.TOKENS.put(keyOfUser(uid), hash);
     return [{ key }, 200];
   }
@@ -332,7 +337,7 @@ export async function ingestHealth(request: Request, env: NotifyEnv): Promise<Re
   const header = request.headers.get("Authorization");
   if (!header?.trim()) return text("O envio chegou sem a chave. No atalho do iPhone (Obter Conteúdo do URL) ou no HC Webhook do Android, adicione o cabeçalho Authorization com o valor copiado em Configurações → Saúde do celular.", 401);
   const key = keyFromHeader(header);
-  if (!/^[A-Za-z0-9_-]{32}$/.test(key)) {
+  if (!KEY_FORMAT.test(key)) {
     return text(`A chave chegou alterada (${key.length} de 32 caracteres). Gere uma nova em Configurações → Saúde do celular, toque em Copiar no “Valor do cabeçalho” e cole inteiro no cabeçalho Authorization do atalho, sem digitar nada.`, 401);
   }
   const record = await env.TOKENS.get<KeyRecord>(`hkey:${await sha(key)}`, "json");

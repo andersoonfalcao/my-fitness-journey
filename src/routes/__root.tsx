@@ -20,6 +20,7 @@ import { AuthProvider } from "@/lib/auth";
 import { registerServiceWorker } from "@/lib/offline";
 import { lockZoom } from "@/lib/viewport";
 import { captureInstallPrompt } from "@/lib/install";
+import { detectAndroidApp } from "@/lib/android-app";
 import { Toaster } from "@/components/ui/sonner";
 import { THEME_BOOT_SCRIPT } from "@/lib/theme";
 
@@ -141,6 +142,7 @@ function RootComponent() {
   useEffect(installErrorReporting, []);
   useEffect(lockZoom, []);
   useEffect(captureInstallPrompt, []);
+  useEffect(detectAndroidApp, []);
 
   return (
     <QueryClientProvider client={queryClient}>

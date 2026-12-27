@@ -7,6 +7,7 @@ import { db } from "@/lib/firebase";
 import { today } from "@/lib/store";
 import { useCloseCalendar } from "@/components/AppShell";
 import { HealthPanel } from "@/components/HealthPanel";
+import { LinkPhone } from "@/components/LinkPhone";
 import { InstallCard } from "@/components/InstallCard";
 import { BackupPanel } from "@/components/BackupPanel";
 import { DeleteAccount, LegalLink } from "@/components/AccountLegal";
@@ -52,7 +53,7 @@ function loadOpen(): Set<GroupId> {
   try {
     const saved = JSON.parse(localStorage.getItem(OPEN_KEY) ?? "[]") as unknown;
     const open = new Set(Array.isArray(saved) ? (saved as GroupId[]).filter((id) => GROUPS.some((g) => g.id === id)) : []);
-    const fromHash = typeof window !== "undefined" ? HASH_GROUP[window.location.hash] : undefined;
+    const fromHash = typeof window !== "undefined" ? (window.location.hash.startsWith("#ligar=") ? "conexoes" : HASH_GROUP[window.location.hash]) : undefined;
     if (fromHash) open.add(fromHash);
     return open;
   } catch {
@@ -114,6 +115,7 @@ function ConfiguracoesPage() {
       </div>
 
       <InstallCard />
+      <LinkPhone />
 
       <div className="flex justify-end">
         <button type="button" onClick={() => update(allOpen ? new Set() : new Set(GROUPS.map((g) => g.id)))}
