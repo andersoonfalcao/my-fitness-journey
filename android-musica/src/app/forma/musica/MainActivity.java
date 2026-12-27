@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
         @Override public void onSessionDestroyed() { reload(); }
     };
     private final Runnable tick = new Runnable() {
-        @Override public void run() { renderProgress(); ui.postDelayed(this, 1000); }
+        @Override public void run() { if (!listening && hasAccess()) reload(); renderProgress(); ui.postDelayed(this, 1000); }
     };
 
     @Override protected void onCreate(Bundle state) {
