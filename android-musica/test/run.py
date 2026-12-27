@@ -54,15 +54,28 @@ sh("input keyevent 4")
 print("allow_listener:", sh(f"cmd notification allow_listener {APP}/{APP}.MusicAccess"), sh("settings get secure enabled_notification_listeners")); time.sleep(2); open_app()
 check("sem música: convite", bool(wait("Toque aqui, comece uma música e volte"))); shot("sem-musica")
 tap("Toque aqui, comece uma música e volte"); time.sleep(2); check("abre o YouTube Music", YTM in top()); open_app()
-check("mostra a música", bool(wait("Música de teste um"))); check("mostra o artista", bool(find("Artista de teste"))); shot("player-claro")
-tap("Próxima música"); check("próxima", bool(wait("Música de teste dois")))
-tap("Música anterior"); check("anterior", bool(wait("Música de teste um")))
-tap("Pausar"); check("pausa", bool(wait("Tocar"))); tap("Tocar"); check("toca", bool(wait("Pausar")))
+# While a song plays the progress moves every second, and uiautomator only reads a still screen. So here the fake player
+# says what it received, the taps go to fixed points (1080 x 2400, 420 dpi) and the screenshots show the screen.
+def session():
+    d = sh("dumpsys media_session")
+    d = d[d.find("package=" + YTM):]
+    return (re.search(r"description=([^,\n]*)", d) or [0, ""])[1], bool(re.search(r"state=PlaybackState \{state=(PLAYING|3)", d))
+
+def press(name, x, y, title, playing):
+    sh(f"input tap {x} {y}"); time.sleep(2); now = session()
+    check(f"{name}: {now}", now == (title, playing))
+
+check(f"começa tocando: {session()}", session() == ("Música de teste um", True)); shot("player-claro")
+press("próxima", 735, 823, "Música de teste dois", True); shot("depois-da-proxima")
+press("anterior", 340, 823, "Música de teste um", True)
+press("pausa", 539, 823, "Música de teste um", False); shot("pausado")
+check("pausado, a tela mostra a música e o botão Tocar", bool(find("Música de teste um")) and bool(find("Tocar")))
+press("toca", 539, 823, "Música de teste um", True)
 sh(f"am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT 'Treino\\ https://music.youtube.com/playlist?list=PLabc' -n {APP}/.MainActivity")
-check("playlist compartilhada", bool(wait("https://music.youtube.com/playlist?list=PLabc")))
-tap("Abrir no YouTube Music"); time.sleep(2); check("abre a playlist", YTM in top() and bool(wait("Aberto com https://music.youtube.com/playlist?list=PLabc"))); open_app()
-tap("Tentar tocar sem sair daqui"); check("tocar sem sair", bool(wait("A música mudou sem sair daqui.", 20)))
-sh("cmd uimode night yes"); time.sleep(3); open_app(); check("tema escuro", bool(wait("Artista de teste"))); shot("player-escuro")
+time.sleep(3); shot("playlist-compartilhada")
+sh("input tap 539 1512"); time.sleep(2); check("abre a playlist", YTM in top() and bool(wait("Aberto com https://music.youtube.com/playlist?list=PLabc"))); open_app()
+press("tocar sem sair", 539, 1670, "Uma música de teste com um nome bem comprido para caber na linha", True); time.sleep(6); shot("tocar-sem-sair")
+sh("cmd uimode night yes"); time.sleep(3); open_app(); shot("player-escuro")
 crash = sh("logcat -d -b crash"); check("sem travar", APP not in crash)
 if APP in crash: print(crash[-4000:])
 sys.exit(1 if failed else 0)
