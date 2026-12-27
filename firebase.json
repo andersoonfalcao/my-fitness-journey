@@ -5,6 +5,7 @@
   "hosting": {
     "site": "apptreino",
     "public": "dist/client",
+    "appAssociation": "NONE",
     "ignore": [
       "firebase.json",
       "**/.*"
