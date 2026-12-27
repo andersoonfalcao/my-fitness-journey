@@ -136,6 +136,10 @@ async function call<T>(path: string, body?: Record<string, unknown>): Promise<T>
   return data;
 }
 
+/** The last Health Connect send as the server saw it: records per type, and the first calorie and workout records. */
+export type HealthLast = { at: string; source?: string; body: Record<string, unknown>; samples?: Record<string, Record<string, unknown>[]> };
+export const healthLast = () => call<{ last: HealthLast | null }>("/health/last").then((r) => r.last);
+
 export const healthStatus = () => call<{ hasKey: boolean; createdAt: number | null }>("/health/status");
 
 /** A new personal key for the Shortcut (the previous one stops working). Shown once. */

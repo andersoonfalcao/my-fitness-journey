@@ -91,3 +91,50 @@ describe("Health Connect payload", () => {
     expect(text).toContain("9.432 passos");
   });
 });
+
+describe("calorias quando a pulseira só manda o total (Mi Fitness)", () => {
+  const info = { sex: "m" as const, age: 32, weightKg: 82, heightCm: 178 };
+  const basal = 10 * 82 + 6.25 * 178 - 5 * 32 + 5; // 1777,5 kcal/dia
+
+  test("dia inteiro: total menos o repouso", async () => {
+    const { healthConnectDays } = await import("../strava-worker/src/health-connect");
+    const days = healthConnectDays({ app_version: "x", total_calories: [{ calories: 2600, start_time: "2026-12-19T00:00:00-03:00", end_time: "2026-12-20T00:00:00-03:00" }] }, TZ, info);
+    expect(days.get("2026-12-19")).toEqual({ activeKcal: Math.round(2600 - basal) });
+  });
+
+  test("hoje até agora: repouso só das horas cobertas, e não abaixa o que já foi salvo", async () => {
+    const { healthConnectDays } = await import("../strava-worker/src/health-connect");
+    const days = healthConnectDays({ app_version: "x", total_calories: [{ calories: 1000, start_time: "2026-12-20T00:00:00-03:00", end_time: "2026-12-20T09:00:00-03:00" }] }, TZ, info);
+    expect(days.get("2026-12-20")).toEqual({ activeKcal: Math.round(1000 - basal * 9 / 24), partial: ["activeKcal"] });
+  });
+
+  test("calorias ativas da pulseira ganham do cálculo", async () => {
+    const { healthConnectDays } = await import("../strava-worker/src/health-connect");
+    const days = healthConnectDays({
+      app_version: "x",
+      active_calories: [{ calories: 500, start_time: "2026-12-19T00:00:00-03:00", end_time: "2026-12-20T00:00:00-03:00" }],
+      total_calories: [{ calories: 2600, start_time: "2026-12-19T00:00:00-03:00", end_time: "2026-12-20T00:00:00-03:00" }],
+    }, TZ, info);
+    expect(days.get("2026-12-19")?.activeKcal).toBe(500);
+  });
+
+  test("sem perfil e sem taxa basal, não inventa", async () => {
+    const { healthConnectDays } = await import("../strava-worker/src/health-connect");
+    const days = healthConnectDays({ app_version: "x", total_calories: [{ calories: 2600, start_time: "2026-12-19T00:00:00-03:00", end_time: "2026-12-20T00:00:00-03:00" }] }, TZ);
+    expect(days.size).toBe(0);
+  });
+
+  test("treino: pelo batimento médio quando as calorias não dão para localizar", async () => {
+    const { exerciseActivities, heartRateKcal } = await import("../strava-worker/src/health-connect");
+    // 60 min a 130 bpm, homem de 82 kg e 32 anos: ~10,3 kcal/min brutas menos ~1,2 de repouso.
+    expect(heartRateKcal(130, 60, info, basal)).toBe(Math.round(((-55.0969 + 0.6309 * 130 + 0.1988 * 82 + 0.2017 * 32) / 4.184 - basal / 1440) * 60));
+    const [w] = exerciseActivities({
+      app_version: "x",
+      exercise: [{ type: "81", start_time: "2026-12-19T20:00:00-03:00", end_time: "2026-12-19T21:00:00-03:00", duration_seconds: 3600, avg_heart_rate_bpm: 130 }],
+      total_calories: [{ calories: 2600, start_time: "2026-12-19T00:00:00-03:00", end_time: "2026-12-20T00:00:00-03:00" }],
+    }, TZ, info);
+    expect(w!.kcal).toBe(heartRateKcal(130, 60, info, basal));
+    // Sem perfil: sem calorias.
+    expect(exerciseActivities({ app_version: "x", exercise: [{ type: "81", start_time: "2026-12-19T20:00:00-03:00", end_time: "2026-12-19T21:00:00-03:00", duration_seconds: 3600, avg_heart_rate_bpm: 130 }] }, TZ)[0]!.kcal).toBeNull();
+  });
+});
