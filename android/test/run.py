@@ -65,11 +65,14 @@ def tap(text):
 saude = lambda: adb("shell", "am start -a android.intent.action.VIEW -d forma://saude")
 adb("install", "-r", app); adb("install", "-r", band); adb("reverse", "tcp:8099", "tcp:8099")
 adb("shell", "setprop persist.sys.timezone America/Fortaleza", check=False)
-for t in "STEPS TOTAL_CALORIES_BURNED SLEEP HEART_RATE EXERCISE".split(): adb("shell", "pm", "grant", "com.mi.health", f"android.permission.health.WRITE_{t}")
-# Health Connect leaves the first requests of a freshly started phone unanswered: ask again until it is up.
+# Health Connect leaves the first requests of a freshly started phone unanswered: ask again until it is up. The
+# permissions go again too: they put the app among Health Connect's sources, and day totals leave out any other app.
 wrote = lambda: "gravou" in adb("logcat", "-d", "-s", "Banda")
 for _ in range(9):
-    adb("shell", "am force-stop com.mi.health"); adb("shell", "am start -n com.mi.health/fake.Band")
+    adb("shell", "am force-stop com.mi.health")
+    for do in ("revoke", "grant"):
+        for t in "STEPS TOTAL_CALORIES_BURNED SLEEP HEART_RATE EXERCISE".split(): adb("shell", "pm", do, "com.mi.health", f"android.permission.health.WRITE_{t}")
+    time.sleep(3); adb("shell", "am start -n com.mi.health/fake.Band")
     end = time.time() + 20
     while time.time() < end and not wrote(): time.sleep(1)
     if wrote(): break
