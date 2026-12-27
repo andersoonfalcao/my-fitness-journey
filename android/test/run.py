@@ -66,8 +66,15 @@ saude = lambda: adb("shell", "am start -a android.intent.action.VIEW -d forma://
 adb("install", "-r", app); adb("install", "-r", band); adb("reverse", "tcp:8099", "tcp:8099")
 adb("shell", "setprop persist.sys.timezone America/Fortaleza", check=False)
 for t in "STEPS TOTAL_CALORIES_BURNED SLEEP HEART_RATE EXERCISE".split(): adb("shell", "pm", "grant", "com.mi.health", f"android.permission.health.WRITE_{t}")
-adb("shell", "am start -n com.mi.health/fake.Band")
-wait("pulseira falsa gravou no Saúde Connect", lambda: "gravou" in adb("logcat", "-d", "-s", "Banda"))
+# Health Connect leaves the first requests of a freshly started phone unanswered: wait for the start-up work to end.
+wait("o celular terminou de ligar", lambda: float(adb("shell", "cat /proc/loadavg").split()[0]) < 3, 180)
+wrote = lambda: "gravou" in adb("logcat", "-d", "-s", "Banda")
+for _ in range(4):
+    adb("shell", "am force-stop com.mi.health"); adb("shell", "am start -n com.mi.health/fake.Band")
+    end = time.time() + 20
+    while time.time() < end and not wrote(): time.sleep(1)
+    if wrote(): break
+wait("pulseira falsa gravou no Saúde Connect", wrote)
 
 saude(); wait("tela pede a leitura", lambda: "Permitir a leitura" in screen()); shot("1-permitir")
 tap("Permitir a leitura")
