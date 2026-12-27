@@ -108,6 +108,16 @@ assert auth == f"Bearer {key}", auth
 json.dump(body, open(f"{out}/envio.json", "w"), indent=1)
 y = (datetime.datetime.fromisoformat(body["timestamp"]) - datetime.timedelta(days=1)).date().isoformat()
 day = lambda k: [r for r in body[k] if r["start_time"].startswith(y + "T00:00")]
+if not day("steps"):  # tells a late Health Connect (a later send has the total) from sources it leaves out of the totals
+    print("sem passos:", {k: len(v) for k, v in body.items() if isinstance(v, list)}, y, adb("shell", "date"), flush=True)
+    adb("root", check=False); time.sleep(5); adb("wait-for-device"); adb("reverse", "tcp:8099", "tcp:8099")
+    db = adb("shell", "find /data/misc_ce /data/system_ce -name healthconnect.db 2>/dev/null | head -1", check=False).strip()
+    for q in ("select * from health_data_category_priority_table", "select row_id, package_name from application_info_table", "select count(*), min(local_date), max(local_date) from steps_record_table"):
+        print(q, "->", adb("shell", f"sqlite3 {db} '{q}' 2>&1", check=False).strip(), flush=True)
+    for i in range(4):
+        time.sleep(15); adb("shell", "input", "keyevent", "HOME"); got.clear(); saude(); wait("envia de novo", lambda: got); body = got[-1][1]
+        print("passos no novo envio:", body["steps"], flush=True)
+        if day("steps"): break
 assert [r["count"] for r in day("steps")] == [8000], body["steps"]
 assert len(day("total_calories")) == 1 and len(body["total_calories"]) >= 23, body["total_calories"][:3]
 s = body["sleep"][0]; assert [x["stage"] for x in s["stages"]] == ["light", "awake", "deep"] and s["metadata"]["data_origin"] == "com.mi.health", s
