@@ -38,7 +38,7 @@ final class Bridge {
                 // Each page load drops the channel of the one before.
                 if (event == NAVIGATION_FINISHED) ui.post(Bridge.this::open);
             }
-            @Override public void onMessageChannelReady(Bundle extras) { ui.post(() -> { ready = true; hello(); }); }
+            @Override public void onMessageChannelReady(Bundle extras) { ui.post(() -> { ready = true; Log.i("Forma", "canal com o site aberto"); hello(); }); }
             @Override public void onPostMessage(String message, Bundle extras) { ui.post(() -> receive(message)); }
         };
     }
@@ -46,7 +46,8 @@ final class Bridge {
     private void open() {
         CustomTabsSession s = session();
         Uri site = Uri.parse(BuildConfig.SITE);
-        if (s != null) s.requestPostMessageChannel(site, site, new Bundle());
+        boolean asked = s != null && s.requestPostMessageChannel(site, site, new Bundle());
+        Log.i("Forma", "canal com o site " + (asked ? "pedido" : "recusado"));
     }
 
     private void hello() {

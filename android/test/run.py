@@ -2,6 +2,7 @@
 import http.server, json, re, subprocess, sys, threading, time, datetime
 app, band, player, out = sys.argv[1:5]
 status, got = 401, []
+served = []  # every address asked for
 page, orders = [], []  # what the app told the test page, and what the page should ask it
 
 # Stands in for the site (src/lib/android-bridge.ts): takes the channel, reports every message, sends what the test orders.
@@ -15,6 +16,7 @@ setInterval(async () => { const m = await (await fetch('/ordens')).text(); if (m
 
 class Server(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
+        if self.path != "/ordens": served.append(self.path)
         text = (orders.pop(0) if orders else "").encode() if self.path == "/ordens" else PAGE
         self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(text))); self.end_headers(); self.wfile.write(text)
 
@@ -50,6 +52,8 @@ def wait(what, test, secs=40):
         if v: print("ok  ", what, flush=True); return v
         time.sleep(1)
     shot("falha"); print(screen()[:6000]); print(adb("logcat", "-d", "-t", "150", "AndroidRuntime:E", "Banda:*", "HealthConnect*:W", "*:S"))
+    print("endereços pedidos:", served[-8:], "| do site:", page[-5:]); print(adb("shell", "dumpsys package com.android.chrome | grep -m1 versionName; cat /data/local/tmp/chrome-command-line", check=False))
+    print(adb("shell", "logcat -d | grep -E ' (Forma|TWA|cr_[A-Za-z]+|chromium|TrustedWeb[A-Za-z]*|QualityEnforcer|TwaLauncher) *:' | grep -vi variations | tail -60", check=False))
     raise SystemExit("FALHOU " + what)
 
 
