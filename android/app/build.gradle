@@ -11,13 +11,17 @@ android {
         versionName((findProperty("versionName") ?: "0.3").toString())
         buildConfigField "String", "INGEST", "\"https://forma-strava.newave.workers.dev/health/ingest\""
         buildConfigField "String", "SITE", "\"https://apptreino.web.app\""
+        buildConfigField "String", "MUSIC", "\"com.google.android.apps.youtube.music\""
+        manifestPlaceholders = [music: "com.google.android.apps.youtube.music"]
     }
     buildFeatures { buildConfig true }
     buildTypes {
-        // The emulator test points the sends at a server on the test machine.
+        // The emulator test points the sends at a server on the test machine, and the music at a fake player.
         debug {
             buildConfigField "String", "INGEST", "\"http://localhost:8099/health/ingest\""
             buildConfigField "String", "SITE", "\"http://localhost:8099\""
+            buildConfigField "String", "MUSIC", "\"fake.music\""
+            manifestPlaceholders = [music: "fake.music"]
         }
         release { minifyEnabled false } // signed outside the repository, which is public
     }

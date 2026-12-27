@@ -29,7 +29,7 @@ import org.json.JSONObject;
  * Play Protect refuses to install APKs from outside the store that ask for it, and then no update of forma would go in.
  */
 final class Music {
-    static final String YTM = "com.google.android.apps.youtube.music";
+    static final String YTM = BuildConfig.MUSIC;
     private static final long RETRY_MS = 30_000;
     private static final int COVER_PX = 160;
 

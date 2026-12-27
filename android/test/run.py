@@ -134,7 +134,7 @@ assert got[-1][1]["steps"], "segundo plano leu vazio"
 adb("install", "-r", player)
 adb("shell", "echo '_ --disable-fre --no-first-run --no-default-browser-check --disable-digital-asset-link-verification-for-url=http://localhost:8099' > /data/local/tmp/chrome-command-line")
 adb("shell", "am set-debug-app --persistent com.android.chrome"); adb("shell", "am force-stop com.android.chrome"); adb("shell", "am force-stop app.forma")
-adb("shell", "am start -n com.google.android.apps.youtube.music/fake.Player"); time.sleep(2)
+adb("shell", "am start -n fake.music/fake.Player"); time.sleep(2)
 adb("shell", "am start -n app.forma/.MainActivity -a android.intent.action.VIEW -d http://localhost:8099/")
 wait("o site recebe o canal do app", lambda: any(m["type"] == "canal" for m in page), 90); print("    ", page[0])
 wait("o app responde ao site", lambda: any(m["type"] == "app" for m in page)); shot("6-app")
@@ -149,7 +149,7 @@ order("previous"); wait("anterior", lambda: "música 0 tocando" in heard())
 time.sleep(35)
 order("state"); time.sleep(1)  # the app must still be awake behind Chrome, and tries to connect again
 order("next"); wait("ainda responde meio minuto depois", lambda: "música 1 tocando" in heard())
-adb("shell", "am start -n com.google.android.apps.youtube.music/fake.Player --ez aceita true"); time.sleep(31)
+adb("shell", "am start -n fake.music/fake.Player --ez aceita true"); time.sleep(31)
 adb("shell", "am start -n app.forma/.MainActivity -a android.intent.action.VIEW -d http://localhost:8099/"); time.sleep(6)
 order("start"); m = wait("quando ele aceita a conexão, vem a música", lambda: music() and music().get("title") and music())
 assert m["title"] == "Música 1" and m["artist"] == "Artista de teste" and m["playing"] and m["durationMs"] == 214000, m

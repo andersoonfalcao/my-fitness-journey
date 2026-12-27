@@ -18,7 +18,7 @@
     <uses-permission android:name="android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND" />
 
     <queries>
-        <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="${music}" />
     </queries>
 
     <application android:label="forma" android:icon="@mipmap/ic_launcher" android:theme="@style/App" android:allowBackup="false">
