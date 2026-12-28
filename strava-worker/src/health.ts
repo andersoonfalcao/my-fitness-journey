@@ -5,7 +5,7 @@
 import { b64url } from "./webpush";
 import { readUserDocs, userIdToken, writeUserDocs, type NotifyEnv } from "./notify";
 import { mergeActivities, type StravaActivity } from "../../src/lib/strava-types";
-import { exerciseActivities, healthConnectDays, type BodyInfo, healthConnectSummary, isHealthConnectPayload, mergeHealthDay, payloadZone } from "./health-connect";
+import { dayChecks, exerciseActivities, healthConnectDays, type BodyInfo, type DayCheck, healthConnectSummary, isHealthConnectPayload, mergeHealthDay, payloadZone } from "./health-connect";
 
 export type HealthDay = {
   steps?: number; activeKcal?: number; restingHr?: number; vo2max?: number;
@@ -450,18 +450,23 @@ async function ingestHealthConnect(env: NotifyEnv, record: KeyRecord, body: Reco
   const counts = Object.fromEntries(Object.entries(body).map(([k, v]) => [k, Array.isArray(v) ? v.length : v]));
   const strip = (r: unknown) => { const { metadata, laps, segments, ...rest } = (r ?? {}) as Record<string, unknown>; void laps; void segments; return { ...rest, origin: (metadata as Record<string, unknown> | undefined)?.data_origin }; };
   const samples = Object.fromEntries(["active_calories", "total_calories", "basal_metabolic_rate", "exercise"].filter((k) => Array.isArray(body[k])).map((k) => [k, (body[k] as unknown[]).slice(0, 2).map(strip)]));
-  await env.TOKENS.put(`hlast:${record.uid}`, JSON.stringify({ at: new Date(now).toISOString(), source: "health-connect", size, body: counts, samples }), { expirationTtl: 7 * 86400 });
-  if (!Object.values(body).some((v) => Array.isArray(v) && v.length)) return text(healthConnectSummary(new Map()), 200);
+  const saveLast = (checks?: DayCheck[]) => env.TOKENS.put(`hlast:${record.uid}`, JSON.stringify({ at: new Date(now).toISOString(), source: "health-connect", size, body: counts, samples, checks }), { expirationTtl: 7 * 86400 });
+  if (!Object.values(body).some((v) => Array.isArray(v) && v.length)) {
+    await saveLast();
+    return text(healthConnectSummary(new Map()), 200);
+  }
   let idToken: string;
   try {
     idToken = await userIdToken(env, record.refreshToken);
   } catch {
+    await saveLast();
     return text("Sua sessão no forma expirou. Abra Configurações → Saúde do celular, gere uma nova chave e cole no HC Webhook.", 401);
   }
   // The profile (sex, age, weight, height) for the calorie estimates when the band sends only totals.
   const profile = (await readUserDocs(env, record.uid, record.refreshToken, ["forma.profile"], idToken))["forma.profile"] as Partial<Record<string, unknown>> | undefined;
   const info: BodyInfo | null = profile && (profile.sex === "m" || profile.sex === "f") && Number(profile.age) > 0 && Number(profile.weight) > 0 && Number(profile.height) > 0
     ? { sex: profile.sex, age: Number(profile.age), weightKg: Number(profile.weight), heightCm: Number(profile.height) } : null;
+  await saveLast(dayChecks(body, tz, info));
   const days = healthConnectDays(body, tz, info);
   const workouts = exerciseActivities(body, tz, info);
   const workoutNote = workouts.length ? `\ntreinos da pulseira: ${workouts.map((w) => `${w.name} ${w.date.slice(8, 10)}/${w.date.slice(5, 7)}${w.kcal !== null ? ` ${w.kcal} kcal` : ""}`).join(", ")}` : "";

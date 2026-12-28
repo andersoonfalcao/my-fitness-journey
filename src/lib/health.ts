@@ -137,7 +137,9 @@ async function call<T>(path: string, body?: Record<string, unknown>): Promise<T>
 }
 
 /** The last Health Connect send as the server saw it: records per type, and the first calorie and workout records. */
-export type HealthLast = { at: string; source?: string; body: Record<string, unknown>; samples?: Record<string, Record<string, unknown>[]> };
+/** What the server worked a day's calories and resting rate out from (strava-worker/src/health-connect.ts). */
+export type DayCheck = { day: string; active: number | null; night?: number; total: number | null; basal: number | null; pieces: number; piecesKcal: number; piecesMin: number; heart: number; heartHours: number };
+export type HealthLast = { at: string; source?: string; body: Record<string, unknown>; samples?: Record<string, Record<string, unknown>[]>; checks?: DayCheck[] };
 export const healthLast = () => call<{ last: HealthLast | null }>("/health/last").then((r) => r.last);
 
 export const healthStatus = () => call<{ hasKey: boolean; createdAt: number | null }>("/health/status");

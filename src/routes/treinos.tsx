@@ -30,7 +30,9 @@ import { ShareDialog, type ShareRequest } from "@/components/ShareDialog";
 import { formatDuration, WorkoutClock } from "@/components/WorkoutClock";
 import { DeloadCard } from "@/components/DeloadCard";
 import { MobilityButton } from "@/components/MobilityPlayer";
-import { AutoPlaylistRow, SpotifyBar, startWorkoutMusic } from "@/components/SpotifyPlayer";
+import { AutoPlaylistRow, startWorkoutMusic } from "@/components/SpotifyPlayer";
+import { MusicBar } from "@/components/YouTubeMusic";
+import { useMusicApp } from "@/lib/youtube-music";
 import { CYCLE_WEEKS, PROGRAM_WEEKS, programAt, referenceMax, rirText, weekLoad, type MaxTest } from "@/lib/program";
 import { workoutCard } from "@/lib/share-card";
 import { PageHeader } from "@/components/ui/page";
@@ -59,6 +61,7 @@ export const Route = createFileRoute("/treinos")({
 
 function TreinosPage() {
   const authUid = useAuth().user?.uid;
+  const { app: musicApp } = useMusicApp();
   const tab = Route.useSearch().aba ?? "treino";
   const [profile, , ready] = useLocal<Profile | null>(KEYS.profile, null);
   const [plan, setPlan, planReady] = useLocal<Plan | null>(KEYS.plan, null);
@@ -776,7 +779,7 @@ function TreinosPage() {
                 className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-xl bg-primary px-3 text-sm font-bold text-primary-foreground"><Maximize2 className="h-4 w-4" />Modo foco</button>
             )}
           </div>
-          <SpotifyBar className="mb-0.5 mr-1.5 mt-1.5" />
+          <MusicBar className="mb-0.5 mr-1.5 mt-1.5" />
         </div>
       ) : viewingDone ? (
         <section className="rounded-2xl border border-success/40 bg-success/10 p-4">
@@ -832,12 +835,12 @@ function TreinosPage() {
         <div className="space-y-2">
           <MobilityButton phase="antes" groups={dayGroups} />
           <AutoPlaylistRow kind="strength" compact />
-          <button onClick={() => { toggleFocus(false); askRestNotifications(); setSession({ dayName: day.name, startedAt: Date.now() }); startWorkoutMusic(authUid, "strength"); }}
+          <button onClick={() => { toggleFocus(false); askRestNotifications(); setSession({ dayName: day.name, startedAt: Date.now() }); if (musicApp === "spotify") startWorkoutMusic(authUid, "strength"); }}
             className="pressable inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-primary py-4 font-display text-lg font-bold text-primary-foreground shadow-[0_4px_0_var(--accent-step)]">
             <Play className="h-5 w-5 fill-current" />Iniciar {day.name}
           </button>
           {/* Same start, straight into focus mode (one exercise at a time on the whole screen); the choice is kept. */}
-          <button onClick={() => { toggleFocus(true); askRestNotifications(); setSession({ dayName: day.name, startedAt: Date.now() }); startWorkoutMusic(authUid, "strength"); }}
+          <button onClick={() => { toggleFocus(true); askRestNotifications(); setSession({ dayName: day.name, startedAt: Date.now() }); if (musicApp === "spotify") startWorkoutMusic(authUid, "strength"); }}
             className="pressable inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border-2 border-foreground bg-card py-3 font-display text-base font-bold">
             <Maximize2 className="h-5 w-5" />Iniciar no modo foco
           </button>
@@ -1981,7 +1984,7 @@ function FocusExercise({ ex, index, count, segments, startedAt, pausedMs, setsDo
         </div>
       </div>
       {/* Music sits right under the workout clock, above the photo (2026-12-15), so it is reachable without hunting the bottom. */}
-      <SpotifyBar className="mx-4 mb-2 shrink-0 sm:mx-auto sm:w-full sm:max-w-lg" />
+      <MusicBar className="mx-4 mb-2 shrink-0 sm:mx-auto sm:w-full sm:max-w-lg" />
       <div className="relative mx-auto min-h-28 w-full max-w-lg flex-1">
         <ExerciseMedia exercise={ex} fill onOpen={onDetails} className="absolute inset-0 h-full w-full sm:rounded-2xl" />
         <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-4 pb-2 pr-16 pt-10 text-white sm:rounded-b-2xl">

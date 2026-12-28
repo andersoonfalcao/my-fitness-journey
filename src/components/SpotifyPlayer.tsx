@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, ExternalLink, History, ListMusic, Loader2, Music, Pause, Play, Search, SkipBack, SkipForward, Smartphone, Speaker } from "lucide-react";
+import { Check, ExternalLink, History, ListMusic, Loader2, Music, Play, Search, Smartphone, Speaker } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
+import { PlayerBar, useProgress } from "@/components/PlayerBar";
 import { useAuth } from "@/lib/auth";
 import { useLocal } from "@/lib/store";
 import {
   autoPlay, control, devices, filterCollections, myPlaylists, needsRecentScope, nowPlaying, playContext, reconnectSpotify, recentlyPlayed, searchSpotify, SPOTIFY_AUTO_KEY, SPOTIFY_KEY, SpotifyError, spotifyMessage, transfer,
   type AutoKind, type AutoPlaylists, type Collection, type Device, type NowPlaying, type SpotifyAuth,
 } from "@/lib/spotify";
+import { useMusicApp } from "@/lib/youtube-music";
 
 const POLL_MS = 5000;
 
@@ -36,19 +38,6 @@ function useNowPlaying(uid: string | undefined, enabled: boolean) {
   }, [enabled, refresh]);
 
   return { now, setNow, error, refresh };
-}
-
-/** Progress of the song, moving each second between two readings. */
-function useProgress(now: NowPlaying | null | undefined) {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!now?.playing) return;
-    const id = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(id);
-  }, [now]);
-  if (!now?.durationMs) return 0;
-  const ms = now.progressMs + (now.playing ? Date.now() - now.at : 0);
-  return Math.min(1, ms / now.durationMs);
 }
 
 /**
@@ -82,38 +71,16 @@ export function SpotifyBar({ className = "" }: { className?: string }) {
 
   const nothing = now === null || (now !== undefined && !now.title);
   return (
-    <div className={`relative overflow-hidden rounded-2xl bg-surface-2 ${className}`}>
-      <div className="flex items-center gap-2 py-1.5 pl-1.5 pr-1">
-        <button type="button" onClick={() => setPicker(true)} className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl text-left pressable"
-          aria-label={now?.title ? `Tocando ${now.title}, de ${now.artist}. Trocar a música` : "Escolher o que tocar no Spotify"}>
-          {now?.image
-            ? <img src={now.image} alt="" className="h-10 w-10 shrink-0 rounded-lg object-cover" />
-            : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-surface-3 text-muted-foreground"><Music className="h-5 w-5" aria-hidden /></span>}
-          <span className="min-w-0 flex-1">
-            {now === undefined && !error ? (
-              <span className="block text-sm text-muted-foreground">Spotify…</span>
-            ) : error && now === undefined ? (
-              <span className="block truncate text-sm text-muted-foreground">{spotifyMessage(error)}</span>
-            ) : nothing ? (
-              <><span className="block text-sm font-semibold">Spotify</span><span className="block text-xs text-muted-foreground">Toque para escolher uma playlist</span></>
-            ) : (
-              <><span className="block truncate text-sm font-semibold">{now!.title}</span><span className="block truncate text-xs text-muted-foreground">{now!.artist}{now!.device ? ` · ${now!.device}` : ""}</span></>
-            )}
-          </span>
-        </button>
-        {!nothing && now && (
-          <div className="flex shrink-0 items-center">
-            <button type="button" disabled={busy} onClick={() => void act("previous")} aria-label="Música anterior" className="grid h-11 w-10 place-items-center rounded-full text-muted-foreground hover:text-foreground disabled:opacity-50"><SkipBack className="h-5 w-5" /></button>
-            <button type="button" disabled={busy} onClick={() => void act(now.playing ? "pause" : "play")} aria-label={now.playing ? "Pausar" : "Tocar"}
-              className="grid h-11 w-11 place-items-center rounded-full bg-foreground text-background disabled:opacity-50">{now.playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5 translate-x-px" />}</button>
-            <button type="button" disabled={busy} onClick={() => void act("next")} aria-label="Próxima música" className="grid h-11 w-10 place-items-center rounded-full text-muted-foreground hover:text-foreground disabled:opacity-50"><SkipForward className="h-5 w-5" /></button>
-          </div>
-        )}
-      </div>
-      {!nothing && now && <div className="absolute inset-x-0 bottom-0 h-0.5 bg-surface-3" aria-hidden><div className="h-full bg-brand transition-[width] duration-1000 ease-linear" style={{ width: `${progress * 100}%` }} /></div>}
+    <PlayerBar className={className} image={now?.image ?? null} playing={!!now?.playing} busy={busy} controls={!nothing && !!now} progress={progress}
+      openLabel={now?.title ? `Tocando ${now.title}, de ${now.artist}. Trocar a música` : "Escolher o que tocar no Spotify"}
+      onOpen={() => setPicker(true)} onAct={(action) => void act(action)}
+      {...(now === undefined && !error ? { subtitle: "Spotify…" }
+        : error && now === undefined ? { subtitle: spotifyMessage(error) }
+        : nothing ? { title: "Spotify", subtitle: "Toque para escolher uma playlist" }
+        : { title: now!.title, subtitle: `${now!.artist}${now!.device ? ` · ${now!.device}` : ""}` })}>
       <SpotifyPicker open={picker} onClose={() => setPicker(false)} uid={uid} playingUri={now?.contextUri ?? null}
         onPlayed={() => { setTimeout(() => void refresh(), 800); }} />
-    </div>
+    </PlayerBar>
   );
 }
 
@@ -329,9 +296,11 @@ export function startWorkoutMusic(uid: string | undefined, kind: AutoKind) {
 export function AutoPlaylistRow({ kind, compact = false, className = "" }: { kind: AutoKind; compact?: boolean; className?: string }) {
   const uid = useAuth().user?.uid;
   const [auth] = useLocal<SpotifyAuth | null>(SPOTIFY_KEY, null);
+  const { app } = useMusicApp();
   const [auto, setAuto] = useLocal<AutoPlaylists | null>(SPOTIFY_AUTO_KEY, null);
   const [picker, setPicker] = useState(false);
-  if (!auth?.refresh || !uid) return null;
+  // With YouTube Music chosen, Spotify stays out of the workout.
+  if (!auth?.refresh || !uid || app === "youtube") return null;
   const chosen = auto?.[kind] ?? null;
   const pick = (c: Collection | null) => {
     setAuto({ ...auto, [kind]: c });

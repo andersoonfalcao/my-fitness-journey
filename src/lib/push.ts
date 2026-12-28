@@ -159,20 +159,39 @@ export function usePushState() {
   return state;
 }
 
+const NO_ANSWER = "O celular não respondeu. Feche o forma por completo, abra de novo e toque outra vez.";
+const inTime = <T,>(step: Promise<T>, waitMs = 30_000) => {
+  let timer: ReturnType<typeof setTimeout>;
+  return Promise.race([step, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(NO_ANSWER)), waitMs); })]).finally(() => clearTimeout(timer));
+};
+
+/**
+ * The permission, asking only when it isn't granted yet. In the Android app 0.1 the question never opened and the
+ * promise never settled, even after the person allowed it in the phone's settings: the permission itself is watched too.
+ */
+export async function askPermission(waitMs = 60_000, everyMs = 500): Promise<NotificationPermission> {
+  if (Notification.permission === "granted") return "granted";
+  let watch: ReturnType<typeof setInterval>;
+  const granted = new Promise<NotificationPermission>((resolve) => {
+    watch = setInterval(() => { if (Notification.permission === "granted") resolve("granted"); }, everyMs);
+  });
+  return inTime(Promise.race([Notification.requestPermission(), granted]), waitMs).finally(() => clearInterval(watch));
+}
+
 /** Asks permission (needs a tap), subscribes this device and sends the reminder settings. */
 let context: PushContext = {};
 
 export async function enablePush(settings: Settings) {
   if (!pushSupported()) throw new Error("Este navegador não recebe notificações. No Android, abra o forma pelo Chrome e instale na tela inicial; no iPhone, adicione o app à tela de início primeiro.");
-  const permission = await Notification.requestPermission();
+  const permission = await askPermission();
   if (permission !== "granted") {
     changed();
     throw new Error("Notificações bloqueadas. Libere nos ajustes do aparelho para este app.");
   }
   storage.set(OFF_KEY, null);
   try {
-    const registration = await navigator.serviceWorker.ready;
-    await register(await subscribe(registration), settings);
+    const registration = await inTime(navigator.serviceWorker.ready);
+    await register(await inTime(subscribe(registration)), settings);
   } finally {
     changed();
   }

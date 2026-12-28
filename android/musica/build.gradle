@@ -1,0 +1,8 @@
+// Stands in for YouTube Music on the test emulator only (the real one is part of its Android and can't be replaced): a real media session, no music.
+plugins { id "com.android.application" }
+android {
+    namespace "fake"
+    compileSdk 36
+    defaultConfig { applicationId "fake.music"; minSdk 34; targetSdk 36; versionCode 1; versionName "1" }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}

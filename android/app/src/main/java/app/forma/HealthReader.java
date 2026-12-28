@@ -66,6 +66,7 @@ final class HealthReader {
         if (may("DISTANCE")) out.put("distance", daily(first, DistanceRecord.DISTANCE_TOTAL, "meters", Length::getInMeters));
         // Android's Energy counts calories, not kilocalories.
         if (may("ACTIVE_CALORIES_BURNED")) out.put("active_calories", daily(first, ActiveCaloriesBurnedRecord.ACTIVE_CALORIES_TOTAL, "calories", (Energy e) -> e.getInCalories() / 1000));
+        if (may("ACTIVE_CALORIES_BURNED")) out.put("active_first", firstActive(from, to));
         if (may("TOTAL_CALORIES_BURNED")) out.put("total_calories", totalCalories(first, from, to));
         if (may("BASAL_METABOLIC_RATE")) {
             JSONArray a = new JSONArray();
@@ -110,6 +111,16 @@ final class HealthReader {
             LocalDateTime start = day.getStartTime().toLocalDate().atStartOfDay(), next = start.plusDays(1);
             out.put(span(start.atZone(zone).toInstant(), (next.isAfter(now) ? now : next).atZone(zone).toInstant()).put(field, value.apply(v)));
         }
+        return out;
+    }
+
+    /** Each app's first active calories of each day: Mi Fitness adds the night's resting burn to it, and the server takes that out. */
+    private JSONArray firstActive(Instant from, Instant to) throws Exception {
+        TreeMap<String, ActiveCaloriesBurnedRecord> first = new TreeMap<>();
+        for (ActiveCaloriesBurnedRecord r : records(ActiveCaloriesBurnedRecord.class, from, to))
+            first.merge(r.getStartTime().atZone(zone).toLocalDate() + " " + r.getMetadata().getDataOrigin().getPackageName(), r, (a, b) -> b.getStartTime().isBefore(a.getStartTime()) ? b : a);
+        JSONArray out = new JSONArray();
+        for (ActiveCaloriesBurnedRecord r : first.values()) out.put(span(r.getStartTime(), r.getEndTime()).put("calories", r.getEnergy().getInCalories() / 1000).put("metadata", origin(r)));
         return out;
     }
 

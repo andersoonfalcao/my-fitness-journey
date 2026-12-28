@@ -22,7 +22,7 @@ jobs:
       - name: Montar
         run: |
           export JAVA_HOME="$JAVA_HOME_17_X64"
-          cd android && gradle --no-daemon -q :app:assembleDebug :app:assembleRelease :banda:assembleDebug
+          cd android && gradle --no-daemon -q :app:assembleDebug :app:assembleRelease :banda:assembleDebug :musica:assembleDebug
       - uses: actions/upload-artifact@v4
         with: { name: forma-sem-assinatura, path: android/app/build/outputs/apk/release/*.apk }
       - name: Emulador
@@ -34,10 +34,13 @@ jobs:
           img="system-images;android-36;google_apis;x86_64"
           yes | sdkmanager --install emulator platform-tools "$img" > /dev/null
           echo no | avdmanager create avd -n t -k "$img" -d pixel_7 --force > /dev/null
-          emulator -avd t -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emu.log" 2>&1 &
+          emulator -avd t -cores 4 -memory 4096 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/emu.log" 2>&1 &
           timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
-          sleep 10; adb shell input keyevent 82
-          python3 android/test/run.py android/app/build/outputs/apk/debug/app-debug.apk android/banda/build/outputs/apk/debug/banda-debug.apk "$RUNNER_TEMP/telas"
+          # The runner is slow: no "isn't responding" windows over the test, and time for the start-up work to end.
+          adb shell settings put global hide_error_dialogs 1
+          for a in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $a 0; done
+          sleep 60; adb shell input keyevent 82
+          python3 android/test/run.py android/app/build/outputs/apk/debug/app-debug.apk android/banda/build/outputs/apk/debug/banda-debug.apk android/musica/build/outputs/apk/debug/musica-debug.apk "$RUNNER_TEMP/telas"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: telas, path: "${{ runner.temp }}/telas" }

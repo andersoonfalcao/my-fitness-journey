@@ -7,7 +7,7 @@ import java.security.SecureRandom;
 
 /** What the app keeps on the phone: the key that lets it send health data to one account, and the last send. */
 final class Store {
-    private static final String KEY = "key", LAST_AT = "lastAt", LAST_TEXT = "lastText", LINKED = "linked";
+    private static final String KEY = "key", LAST_AT = "lastAt", LAST_TEXT = "lastText", LINKED = "linked", VERSION = "version";
     private final SharedPreferences p;
 
     Store(Context c) { p = c.getSharedPreferences("forma", Context.MODE_PRIVATE); }
@@ -27,6 +27,9 @@ final class Store {
     long lastAt() { return p.getLong(LAST_AT, 0); }
     String lastText() { return p.getString(LAST_TEXT, ""); }
 
-    void sent(String text) { p.edit().putBoolean(LINKED, true).putLong(LAST_AT, System.currentTimeMillis()).putString(LAST_TEXT, text).apply(); }
+    /** Which version of the app made the last send: a new one may read days already sent in a better way. */
+    int lastVersion() { return p.getInt(VERSION, 0); }
+
+    void sent(String text) { p.edit().putBoolean(LINKED, true).putLong(LAST_AT, System.currentTimeMillis()).putString(LAST_TEXT, text).putInt(VERSION, BuildConfig.VERSION_CODE).apply(); }
     void refused() { p.edit().putBoolean(LINKED, false).apply(); }
 }
