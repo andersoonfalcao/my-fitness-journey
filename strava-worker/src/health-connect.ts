@@ -194,19 +194,39 @@ function activeFromTotal(body: Rec, tz: string, basal: number | null) {
   return out;
 }
 
+/**
+ * Resting burn Mi Fitness adds, by mistake, to its first active calories of the day: on 2026-12-26 it wrote 549 kcal
+ * for 06:30-07:00 where its own chart has about 9, and the rest of the day matched. The extra is the resting burn
+ * since midnight. `active_first` (Android app) has each app's first record of the day; one that reaches that burn has it
+ * inside. An early workout alone could pass for it only if it burned more than the whole night did.
+ */
+function nightInActive(body: Rec, tz: string, basal: number | null) {
+  const out = new Map<string, number>();
+  if (basal === null) return out;
+  for (const r of arr(body.active_first)) {
+    const [start, end, kcal] = [ms(r.start_time), ms(r.end_time), num(r.calories)];
+    if (!PREFERRED_SLEEP_ORIGIN.test(origin(r)) || !(end > start) || end - start > 3600_000) continue;
+    const hours = localHour(start, tz) + (end - start) / 3600_000;
+    const night = Math.round((basal * hours) / 24);
+    if (localHour(start, tz) >= 2 && kcal >= 0.85 * night) out.set(localDate(start, tz), Math.min(night, Math.round(kcal)));
+  }
+  return out;
+}
+
 /** What the calories and the resting rate of a day were worked out from, shown in Configurações to check them. */
-export type DayCheck = { day: string; active: number | null; total: number | null; basal: number | null; pieces: number; piecesKcal: number; piecesMin: number; heart: number; heartHours: number };
+export type DayCheck = { day: string; active: number | null; night: number; total: number | null; basal: number | null; pieces: number; piecesKcal: number; piecesMin: number; heart: number; heartHours: number };
 
 export function dayChecks(body: Rec, tz: string, info: BodyInfo | null): DayCheck[] {
   const basal = basalPerDay(body, info);
   const days = new Map<string, DayCheck & { hours: Set<number> }>();
   const at = (t: number) => {
     const day = localDate(t, tz);
-    const cur = days.get(day) ?? { day, active: null, total: null, basal: basal === null ? null : Math.round(basal), pieces: 0, piecesKcal: 0, piecesMin: 0, heart: 0, heartHours: 0, hours: new Set<number>() };
+    const cur = days.get(day) ?? { day, active: null, night: 0, total: null, basal: basal === null ? null : Math.round(basal), pieces: 0, piecesKcal: 0, piecesMin: 0, heart: 0, heartHours: 0, hours: new Set<number>() };
     days.set(day, cur);
     return cur;
   };
   for (const [d, t] of dailyTotals(arr(body.active_calories), "calories", tz)) at(Date.parse(`${d}T12:00:00Z`)).active = Math.round(t.total);
+  for (const [d, kcal] of nightInActive(body, tz, basal)) at(Date.parse(`${d}T12:00:00Z`)).night = kcal;
   for (const r of arr(body.total_calories)) {
     const [start, end, kcal] = [ms(r.start_time), ms(r.end_time), num(r.calories)];
     if (!(end > start) || !(kcal >= 0)) continue;
@@ -230,11 +250,12 @@ export function dayChecks(body: Rec, tz: string, info: BodyInfo | null): DayChec
 export function healthConnectDays(body: Rec, tz: string, info: BodyInfo | null = null): Map<string, HcDay> {
   const days = new Map<string, HcDay>();
   const at = (d: string) => days.get(d) ?? (days.set(d, {}), days.get(d)!);
+  const night = nightInActive(body, tz, basalPerDay(body, info));
   const totals = [["steps", "count", "steps"], ["distance", "meters", "distanceM"], ["active_calories", "calories", "activeKcal"]] as const;
   for (const [key, field, target] of totals) {
     for (const [d, t] of dailyTotals(arr(body[key]), field, tz)) {
       const day = at(d);
-      day[target] = Math.round(t.total);
+      day[target] = Math.max(0, Math.round(t.total) - (target === "activeKcal" ? night.get(d) ?? 0 : 0));
       if (!t.full) day.partial = [...(day.partial ?? []), target];
     }
   }

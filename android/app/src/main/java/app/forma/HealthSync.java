@@ -22,9 +22,9 @@ final class HealthSync {
         String key = store.key();
         if (key == null || !reader.mayAny()) return new Result(Outcome.SKIPPED, "");
         try {
-            // The first send brings the month Health Connect allows; after that, enough for a phone left off for two days.
+            // The first send, and the first after an update, brings the month Health Connect allows; after that, enough for a phone left off for two days.
             long away = System.currentTimeMillis() - store.lastAt();
-            int days = store.lastAt() == 0 ? 30 : (int) Math.min(30, 3 + away / 86_400_000L);
+            int days = store.lastAt() == 0 || store.lastVersion() != BuildConfig.VERSION_CODE ? 30 : (int) Math.min(30, 3 + away / 86_400_000L);
             return send(store, key, reader.read(days).toString().getBytes(StandardCharsets.UTF_8));
         } catch (Exception e) {
             return new Result(Outcome.FAILED, "Não deu para enviar agora (" + e.getClass().getSimpleName() + "). O forma tenta de novo sozinho.");

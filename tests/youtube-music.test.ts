@@ -6,6 +6,8 @@ describe("YouTube Music pelo app Android", () => {
   test("só escuta o próprio app", () => {
     const own = "https://apptreino.web.app";
     expect(fromApp(own, own)).toBe(true);
+    expect(fromApp(`android-app://${new URL(own).hostname}/app.forma`, own)).toBe(true);
+    expect(fromApp("android-app://outro.site/app.forma", own)).toBe(false);
     expect(fromApp("https://outro.site", own)).toBe(false);
     expect(parseMessage('{"type":"music","playing":true,"installed":true}')).toMatchObject({ playing: true });
     for (const bad of ["", "não é json", "null", '{"type":"outra"}', 7]) expect(parseMessage(bad)).toBeNull();

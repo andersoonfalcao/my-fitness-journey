@@ -99,7 +99,23 @@ describe("Health Connect payload", () => {
       ],
       heart_rate: [{ time: "2026-12-26T18:00:00-03:00", avg: 95 }, { time: "2026-12-26T18:01:00-03:00", avg: 99 }],
     }, TZ, { sex: "m", age: 32, weightKg: 82, heightCm: 178 });
-    expect(d).toEqual({ day: "2026-12-26", active: null, total: 3800, basal: 1778, pieces: 2, piecesKcal: 90, piecesMin: 60, heart: 2, heartHours: 1 });
+    expect(d).toEqual({ day: "2026-12-26", active: null, night: 0, total: 3800, basal: 1778, pieces: 2, piecesKcal: 90, piecesMin: 60, heart: 2, heartHours: 1 });
+  });
+
+  test("takes the night's resting burn out of Mi Fitness's first active calories", () => {
+    const info = { sex: "m" as const, age: 32, weightKg: 82, heightCm: 178 }; // 1.778 kcal a day at rest, 518 until 07:00
+    const send = (total: number, first: number, data_origin = "com.mi.health") => ({
+      app_version: "forma 0.3",
+      active_calories: [{ calories: total, start_time: "2026-12-26T00:00:00-03:00", end_time: "2026-12-27T00:00:00-03:00" }],
+      active_first: [{ calories: first, start_time: "2026-12-26T06:30:00-03:00", end_time: "2026-12-26T07:00:00-03:00", metadata: { data_origin } }],
+    });
+    const active = (...a: Parameters<typeof send>) => healthConnectDays(send(...a), TZ, info).get("2026-12-26")!.activeKcal;
+    expect(active(2034, 549)).toBe(1516); // Mi Fitness itself showed 1.491
+    expect(dayChecks(send(2034, 549), TZ, info)[0]).toMatchObject({ active: 2034, night: 518 });
+    expect(active(1494, 9)).toBe(1494);
+    expect(active(1800, 350)).toBe(1800); // an early run, no mistake
+    expect(active(2034, 549, "android")).toBe(2034);
+    expect(healthConnectDays(send(2034, 549), TZ).get("2026-12-26")!.activeKcal).toBe(2034); // no profile, no guess
   });
 
   test("merges with what was saved", () => {

@@ -337,6 +337,7 @@ function LastSend() {
             <div key={d.day} className="rounded-xl bg-card px-3 py-2 text-xs tabular-nums">
               <p className="font-semibold">{d.day.slice(8)}/{d.day.slice(5, 7)}</p>
               <p>Calorias: ativas {kcal(d.active)} · total {kcal(d.total)} · repouso do corpo {kcal(d.basal)}</p>
+              {!!d.night && <p>Descontado das ativas: {kcal(d.night)}, o repouso da noite que o Mi Fitness somou no primeiro trecho do dia</p>}
               <p>Trechos: {d.pieces} em {(d.piecesMin / 60).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} h, {kcal(d.piecesKcal)}</p>
               <p>Batimentos: {d.heart} minutos medidos, em {d.heartHours} {d.heartHours === 1 ? "hora" : "horas"} do dia</p>
             </div>

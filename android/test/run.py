@@ -76,7 +76,7 @@ adb("shell", "echo '_ --disable-fre --no-first-run --no-default-browser-check --
 adb("shell", "am set-debug-app --persistent com.android.chrome"); adb("shell", "am force-stop com.android.chrome"); adb("shell", "am force-stop app.forma")
 adb("shell", "am start -n fake.music/fake.Player"); time.sleep(2)
 adb("shell", "am start -n app.forma/.MainActivity -a android.intent.action.VIEW -d http://localhost:8099/")
-wait("o site recebe o canal do app", lambda: any(m["type"] == "canal" for m in page), 90); print("    ", page[0])
+wait("o site recebe o canal do app", lambda: any(m["type"] == "canal" for m in page), 90); assert page[0]["origin"] == "android-app://localhost/app.forma", page[0]  # fromApp in src/lib/android-bridge.ts expects this shape
 wait("o app responde ao site", lambda: any(m["type"] == "app" for m in page)); shot("6-app")
 music = lambda: next((m for m in reversed(page) if m["type"] == "music"), None)
 heard = lambda: (adb("logcat", "-d", "-s", "MusicaFalsa").strip().splitlines() or [""])[-1]
@@ -97,7 +97,7 @@ assert any(str(x.get("image")).startswith("data:image/jpeg;base64,") for x in pa
 order("next"); wait("a troca chega sozinha ao site", lambda: music().get("title") == "Música 2")
 
 # Health Connect leaves the first requests of a freshly started phone unanswered: ask again until it is up.
-for t in "STEPS TOTAL_CALORIES_BURNED SLEEP HEART_RATE EXERCISE".split(): adb("shell", "pm", "grant", "com.mi.health", f"android.permission.health.WRITE_{t}")
+for t in "STEPS ACTIVE_CALORIES_BURNED TOTAL_CALORIES_BURNED SLEEP HEART_RATE EXERCISE".split(): adb("shell", "pm", "grant", "com.mi.health", f"android.permission.health.WRITE_{t}")
 wrote = lambda: "gravou" in adb("logcat", "-d", "-s", "Banda")
 for _ in range(9):
     adb("shell", "am force-stop com.mi.health"); adb("shell", "am start -n com.mi.health/fake.Band")
@@ -149,6 +149,7 @@ json.dump(body, open(f"{out}/envio.json", "w"), indent=1)
 y = (datetime.datetime.fromisoformat(body["timestamp"]) - datetime.timedelta(days=1)).date().isoformat()
 day = lambda k: [r for r in body[k] if r["start_time"].startswith(y + "T00:00")]
 assert [r["count"] for r in day("steps")] == [8000], body["steps"]
+assert [r["calories"] for r in day("active_calories")] == [609] and [r["calories"] for r in body["active_first"]] == [549], (body["active_calories"], body["active_first"])
 assert len(day("total_calories")) == 1 and len(body["total_calories"]) >= 23, body["total_calories"][:3]
 s = body["sleep"][0]; assert [x["stage"] for x in s["stages"]] == ["light", "awake", "deep"] and s["metadata"]["data_origin"] == "com.mi.health", s
 w = body["exercise"][0]; assert w["type"] == "strength_training" and w["avg_heart_rate_bpm"] == 120 and w["duration_seconds"] == 2400, w

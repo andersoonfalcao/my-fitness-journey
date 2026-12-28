@@ -10,8 +10,11 @@ export type ToApp = { type: "hello" } | { type: "music"; do: "start" | "state" |
 let port: MessagePort | null = null;
 const listeners = new Set<(message: AppMessage) => void>();
 
-/** Another site that opened this one could also post a port: only this site's own origin (how Chrome signs the app's) counts. */
-export const fromApp = (origin: string, own: string) => origin === own || origin.startsWith("android-app://app.forma");
+/**
+ * Another site that opened this one could also post a port, so only this site's own origin and the app's count. Chrome
+ * writes the app's as android-app://<this site>/app.forma (seen in version 133), after checking the site names the app.
+ */
+export const fromApp = (origin: string, own: string) => origin === own || origin === `android-app://${new URL(own).hostname}/app.forma` || origin === "android-app://app.forma";
 
 export function parseMessage(data: unknown): AppMessage | null {
   if (typeof data !== "string") return null;
