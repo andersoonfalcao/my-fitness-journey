@@ -52,8 +52,9 @@ def wait(what, test, secs=40):
         if v: print("ok  ", what, flush=True); return v
         time.sleep(1)
     shot("falha"); print(screen()[:6000]); print(adb("logcat", "-d", "-t", "150", "AndroidRuntime:E", "Banda:*", "HealthConnect*:W", "*:S"))
-    print("endereços pedidos:", served[-8:], "| do site:", page[-5:]); print(adb("shell", "logcat -d -b crash,main | grep -E 'Abort message|signal [0-9]+ \\(|  #0[0-6] pc|FATAL|EGL|Vulkan' | tail -25", check=False)); print(adb("shell", "dumpsys package com.android.chrome | grep -m1 versionName; cat /data/local/tmp/chrome-command-line", check=False))
-    print(adb("shell", "logcat -d | grep -E ' (Forma|TWA|cr_[A-Za-z]+|chromium|TrustedWeb[A-Za-z]*|QualityEnforcer|TwaLauncher) *:' | grep -vE 'ariations|ChildProcess|LibraryLoader|UmaRecorder|SplitCompat|Child process' | tail -60", check=False))
+    print("endereços pedidos:", served[-8:], "| do site:", page[-5:]); print(adb("shell", "logcat -d -b crash,main | grep -E 'Abort message|signal [0-9]+ \\(|  #0[0-6] pc|FATAL' | tail -25", check=False)); print(adb("shell", "dumpsys package com.android.chrome | grep -m1 versionName; cat /data/local/tmp/chrome-command-line", check=False))
+    print(adb("shell", "logcat -d | grep -E ' (Forma|TWA|cr_[A-Za-z]+|chromium|TrustedWeb[A-Za-z]*|QualityEnforcer|TwaLauncher) *:' | grep -vE 'cr_media|ariations|ChildProcess|LibraryLoader|UmaRecorder|SplitCompat|Child process' | tail -60", check=False))
+    print("forma:", adb("shell", "logcat -d -s Forma:V", check=False)); print(adb("shell", "dumpsys activity services app.forma | grep -E 'ServiceRecord|ConnectionRecord' | head", check=False))
     raise SystemExit("FALHOU " + what)
 
 
