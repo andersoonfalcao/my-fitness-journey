@@ -54,7 +54,7 @@ final class Bridge {
         boolean asked = s != null && s.requestPostMessageChannel(site, site, new Bundle());
         Log.i("Forma", "canal com o site " + (asked ? "pedido" : s == null ? "sem sessão" : "recusado"));
         if (asked || launcher == null || tries >= 20) return;
-        if (tries == 0 && launcher.getProviderPackage() != null) CustomTabsClient.connectAndWarmup(context, launcher.getProviderPackage());
+        if (tries == 0 && launcher.getProviderPackage() != null) CustomTabsClient.connectAndInitialize(context, launcher.getProviderPackage());
         ui.postDelayed(() -> open(tries + 1), RETRY, 1000);
     }
 
