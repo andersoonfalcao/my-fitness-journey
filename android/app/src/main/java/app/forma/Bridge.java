@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 import androidx.browser.customtabs.CustomTabsCallback;
+import androidx.browser.customtabs.CustomTabsClient;
 import androidx.browser.customtabs.CustomTabsSession;
 import com.google.androidbrowserhelper.trusted.QualityEnforcer;
 import com.google.androidbrowserhelper.trusted.TwaLauncher;
@@ -19,7 +20,9 @@ import org.json.JSONObject;
  * to the site named here, which names this app back in its assetlinks.json, so no other page can use it.
  */
 final class Bridge {
+    private static final Object RETRY = new Object();
     private static Bridge one;
+    private final Context context;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final Music music;
     private TwaLauncher launcher;
@@ -27,7 +30,7 @@ final class Bridge {
 
     static synchronized Bridge of(Context c) { return one == null ? one = new Bridge(c.getApplicationContext()) : one; }
 
-    private Bridge(Context c) { music = new Music(c, this::send); }
+    private Bridge(Context c) { context = c; music = new Music(c, this::send); }
 
     void follow(TwaLauncher l) { launcher = l; ready = false; }
 
@@ -36,18 +39,23 @@ final class Bridge {
             @Override public void onNavigationEvent(int event, Bundle extras) {
                 super.onNavigationEvent(event, extras);
                 // Each page load drops the channel of the one before.
-                if (event == NAVIGATION_FINISHED) ui.post(Bridge.this::open);
+                if (event == NAVIGATION_FINISHED) ui.post(() -> open(0));
             }
             @Override public void onMessageChannelReady(Bundle extras) { ui.post(() -> { ready = true; Log.i("Forma", "canal com o site aberto"); hello(); }); }
             @Override public void onPostMessage(String message, Bundle extras) { ui.post(() -> receive(message)); }
         };
     }
 
-    private void open() {
+    /** Chrome refuses the channel until someone asks it to warm up, which the library skips; it is then asked again, for up to 20 seconds. */
+    private void open(int tries) {
+        ui.removeCallbacksAndMessages(RETRY);
         CustomTabsSession s = session();
         Uri site = Uri.parse(BuildConfig.SITE);
         boolean asked = s != null && s.requestPostMessageChannel(site, site, new Bundle());
-        Log.i("Forma", "canal com o site " + (asked ? "pedido" : "recusado"));
+        Log.i("Forma", "canal com o site " + (asked ? "pedido" : s == null ? "sem sessão" : "recusado"));
+        if (asked || launcher == null || tries >= 20) return;
+        if (tries == 0 && launcher.getProviderPackage() != null) CustomTabsClient.connectAndWarmup(context, launcher.getProviderPackage());
+        ui.postDelayed(() -> open(tries + 1), RETRY, 1000);
     }
 
     private void hello() {
