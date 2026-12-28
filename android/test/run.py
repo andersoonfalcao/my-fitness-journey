@@ -16,7 +16,7 @@ setInterval(async () => { const m = await (await fetch('/ordens')).text(); if (m
 
 class Server(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.path != "/ordens": served.append(self.path)
+        if self.path != "/ordens" or "/ordens" not in served: served.append(self.path)
         text = (orders.pop(0) if orders else "").encode() if self.path == "/ordens" else PAGE
         self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(text))); self.end_headers(); self.wfile.write(text)
 
@@ -52,8 +52,8 @@ def wait(what, test, secs=40):
         if v: print("ok  ", what, flush=True); return v
         time.sleep(1)
     shot("falha"); print(screen()[:6000]); print(adb("logcat", "-d", "-t", "150", "AndroidRuntime:E", "Banda:*", "HealthConnect*:W", "*:S"))
-    print("endereços pedidos:", served[-8:], "| do site:", page[-5:]); print(adb("shell", "dumpsys package com.android.chrome | grep -m1 versionName; cat /data/local/tmp/chrome-command-line", check=False))
-    print(adb("shell", "logcat -d | grep -E ' (Forma|TWA|cr_[A-Za-z]+|chromium|TrustedWeb[A-Za-z]*|QualityEnforcer|TwaLauncher) *:' | grep -vi variations | tail -60", check=False))
+    print("endereços pedidos:", served[-8:], "| do site:", page[-5:]); print(adb("shell", "logcat -d -b crash,main | grep -E 'Abort message|signal [0-9]+ \\(|  #0[0-6] pc|FATAL|EGL|Vulkan' | tail -25", check=False)); print(adb("shell", "dumpsys package com.android.chrome | grep -m1 versionName; cat /data/local/tmp/chrome-command-line", check=False))
+    print(adb("shell", "logcat -d | grep -E ' (Forma|TWA|cr_[A-Za-z]+|chromium|TrustedWeb[A-Za-z]*|QualityEnforcer|TwaLauncher) *:' | grep -vE 'ariations|ChildProcess|LibraryLoader|UmaRecorder|SplitCompat|Child process' | tail -60", check=False))
     raise SystemExit("FALHOU " + what)
 
 
@@ -69,6 +69,32 @@ def tap(text):
 saude = lambda: adb("shell", "am start -a android.intent.action.VIEW -d forma://saude")
 adb("install", "-r", app); adb("install", "-r", band); adb("reverse", "tcp:8099", "tcp:8099")
 adb("shell", "setprop persist.sys.timezone America/Fortaleza", check=False)
+# The site and the app talk, and the site controls the music. Chrome skips its first-run screens and trusts the test page.
+adb("install", "-r", player)
+adb("shell", "echo '_ --disable-fre --no-first-run --no-default-browser-check --disable-digital-asset-link-verification-for-url=http://localhost:8099' > /data/local/tmp/chrome-command-line")
+adb("shell", "am set-debug-app --persistent com.android.chrome"); adb("shell", "am force-stop com.android.chrome"); adb("shell", "am force-stop app.forma")
+adb("shell", "am start -n fake.music/fake.Player"); time.sleep(2)
+adb("shell", "am start -n app.forma/.MainActivity -a android.intent.action.VIEW -d http://localhost:8099/")
+wait("o site recebe o canal do app", lambda: any(m["type"] == "canal" for m in page), 90); print("    ", page[0])
+wait("o app responde ao site", lambda: any(m["type"] == "app" for m in page)); shot("6-app")
+music = lambda: next((m for m in reversed(page) if m["type"] == "music"), None)
+heard = lambda: (adb("logcat", "-d", "-s", "MusicaFalsa").strip().splitlines() or [""])[-1]
+order = lambda what: orders.append(json.dumps({"type": "music", "do": what}))
+order("start"); wait("sem conexão, o app diz só que o YouTube Music existe", lambda: music() and music()["installed"] and "title" not in music())
+order("pause"); wait("pausar sem permissão nenhuma", lambda: "música 0 pausada" in heard())
+order("play"); wait("tocar", lambda: "música 0 tocando" in heard())
+order("next"); wait("próxima", lambda: "música 1 tocando" in heard())
+order("previous"); wait("anterior", lambda: "música 0 tocando" in heard())
+time.sleep(35)
+order("state"); time.sleep(1)  # the app must still be awake behind Chrome, and tries to connect again
+order("next"); wait("ainda responde meio minuto depois", lambda: "música 1 tocando" in heard())
+adb("shell", "am start -n fake.music/fake.Player --ez aceita true"); time.sleep(31)
+adb("shell", "am start -n app.forma/.MainActivity -a android.intent.action.VIEW -d http://localhost:8099/"); time.sleep(6)
+order("start"); m = wait("quando ele aceita a conexão, vem a música", lambda: music() and music().get("title") and music())
+assert m["title"] == "Música 1" and m["artist"] == "Artista de teste" and m["playing"] and m["durationMs"] == 214000, m
+assert any(str(x.get("image")).startswith("data:image/jpeg;base64,") for x in page), "sem capa"
+order("next"); wait("a troca chega sozinha ao site", lambda: music().get("title") == "Música 2")
+
 # Health Connect leaves the first requests of a freshly started phone unanswered: ask again until it is up.
 for t in "STEPS TOTAL_CALORIES_BURNED SLEEP HEART_RATE EXERCISE".split(): adb("shell", "pm", "grant", "com.mi.health", f"android.permission.health.WRITE_{t}")
 wrote = lambda: "gravou" in adb("logcat", "-d", "-s", "Banda")
@@ -133,32 +159,6 @@ assert "PERIODIC" in adb("shell", "dumpsys jobscheduler app.forma").upper()
 adb("shell", "cmd", "jobscheduler", "run", "-f", "app.forma", "1")
 wait("envia sozinho em segundo plano", lambda: len(got) > n)
 assert got[-1][1]["steps"], "segundo plano leu vazio"
-
-# The site and the app talk, and the site controls the music. Chrome skips its first-run screens and trusts the test page.
-adb("install", "-r", player)
-adb("shell", "echo '_ --disable-fre --no-first-run --no-default-browser-check --disable-digital-asset-link-verification-for-url=http://localhost:8099' > /data/local/tmp/chrome-command-line")
-adb("shell", "am set-debug-app --persistent com.android.chrome"); adb("shell", "am force-stop com.android.chrome"); adb("shell", "am force-stop app.forma")
-adb("shell", "am start -n fake.music/fake.Player"); time.sleep(2)
-adb("shell", "am start -n app.forma/.MainActivity -a android.intent.action.VIEW -d http://localhost:8099/")
-wait("o site recebe o canal do app", lambda: any(m["type"] == "canal" for m in page), 90); print("    ", page[0])
-wait("o app responde ao site", lambda: any(m["type"] == "app" for m in page)); shot("6-app")
-music = lambda: next((m for m in reversed(page) if m["type"] == "music"), None)
-heard = lambda: (adb("logcat", "-d", "-s", "MusicaFalsa").strip().splitlines() or [""])[-1]
-order = lambda what: orders.append(json.dumps({"type": "music", "do": what}))
-order("start"); wait("sem conexão, o app diz só que o YouTube Music existe", lambda: music() and music()["installed"] and "title" not in music())
-order("pause"); wait("pausar sem permissão nenhuma", lambda: "música 0 pausada" in heard())
-order("play"); wait("tocar", lambda: "música 0 tocando" in heard())
-order("next"); wait("próxima", lambda: "música 1 tocando" in heard())
-order("previous"); wait("anterior", lambda: "música 0 tocando" in heard())
-time.sleep(35)
-order("state"); time.sleep(1)  # the app must still be awake behind Chrome, and tries to connect again
-order("next"); wait("ainda responde meio minuto depois", lambda: "música 1 tocando" in heard())
-adb("shell", "am start -n fake.music/fake.Player --ez aceita true"); time.sleep(31)
-adb("shell", "am start -n app.forma/.MainActivity -a android.intent.action.VIEW -d http://localhost:8099/"); time.sleep(6)
-order("start"); m = wait("quando ele aceita a conexão, vem a música", lambda: music() and music().get("title") and music())
-assert m["title"] == "Música 1" and m["artist"] == "Artista de teste" and m["playing"] and m["durationMs"] == 214000, m
-assert any(str(x.get("image")).startswith("data:image/jpeg;base64,") for x in page), "sem capa"
-order("next"); wait("a troca chega sozinha ao site", lambda: music().get("title") == "Música 2")
 
 # Chrome asks for the notifications permission through this screen; adb needs root to open it from outside.
 adb("root"); adb("wait-for-device"); adb("logcat", "-c")
